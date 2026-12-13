@@ -12,15 +12,15 @@
   "dependencies": {
     "@astrojs/vue": "^7.1.7",
     "astro": "^7.5.1",
-    "pinia": "^2.2.0",
-    "tailwindcss": "^3.4.0",
-    "typescript": "^5.6.0",
+    "pinia": "^4.1.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
     "vue": "^3.5.0"
   },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.19",
     "@vitejs/plugin-vue": "^6.1.1",
-    "autoprefixer": "^10.4.0",
+    "autoprefixer": "^10.7.1",
     "postcss": "^8.4.0"
   }
 }

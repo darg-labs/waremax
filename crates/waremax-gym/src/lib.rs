@@ -6,7 +6,7 @@
 //! lists (the Python wrapper assembles numpy arrays), which keeps the Rust side
 //! free of any numpy-ABI version coupling.
 //!
-//! Every blocking call into the simulation releases the GIL via `allow_threads`,
+//! Every blocking call into the simulation releases the GIL via `detach`,
 //! so the simulation worker thread is never starved.
 
 use pyo3::exceptions::PyValueError;
@@ -102,6 +102,9 @@ fn build_scenario(
     Ok(scenario)
 }
 
+/// (robot_feats, action_mask, task_feats, reward, done, info) returned by `step`.
+type StepResult = (Vec<f32>, Vec<bool>, Vec<f32>, f32, bool, Py<PyDict>);
+
 /// A Gym-style environment over one waremax scenario (task-allocation control).
 #[pyclass]
 struct WaremaxEnv {
@@ -172,18 +175,14 @@ impl WaremaxEnv {
     /// Begin an episode. Returns (robot_feats, action_mask, task_feats) for the
     /// first decision; the Python wrapper turns these into the observation dict.
     fn reset(&mut self, py: Python<'_>, seed: u64) -> (Vec<f32>, Vec<bool>, Vec<f32>) {
-        let obs = py.allow_threads(|| self.env.reset(seed));
+        let obs = py.detach(|| self.env.reset(seed));
         (obs.robot_feats, obs.action_mask, obs.task_feats)
     }
 
     /// Apply an action (index into the masked candidate list). Returns
     /// (robot_feats, action_mask, task_feats, reward, done, info).
-    fn step(
-        &mut self,
-        py: Python<'_>,
-        action: usize,
-    ) -> PyResult<(Vec<f32>, Vec<bool>, Vec<f32>, f32, bool, Py<PyDict>)> {
-        let res = py.allow_threads(|| self.env.step(ActionMsg::Choose(action)));
+    fn step(&mut self, py: Python<'_>, action: usize) -> PyResult<StepResult> {
+        let res = py.detach(|| self.env.step(ActionMsg::Choose(action)));
         let info = step_info_to_dict(py, &res.info)?;
         Ok((
             res.obs.robot_feats,
@@ -204,7 +203,7 @@ impl WaremaxEnv {
 }
 
 fn step_info_to_dict(py: Python<'_>, info: &StepInfo) -> PyResult<Py<PyDict>> {
-    let d = PyDict::new_bound(py);
+    let d = PyDict::new(py);
     d.set_item("completed_delta", info.completed_delta)?;
     d.set_item("late_delta", info.late_delta)?;
     d.set_item("lateness_delta_s", info.lateness_delta_s)?;
@@ -263,7 +262,7 @@ fn run_baseline(
     )?;
     scenario.seed = seed;
     scenario.policies.task_allocation.alloc_type = alloc_type;
-    let report = py.allow_threads(|| run_simulation_from_config(&scenario));
+    let report = py.detach(|| run_simulation_from_config(&scenario));
     serde_json::to_string(&report).map_err(|e| PyValueError::new_err(e.to_string()))
 }
 

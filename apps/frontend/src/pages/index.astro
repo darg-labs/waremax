@@ -72,7 +72,7 @@ const recentArticles = [...articles]
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
         {recentArticles.map((article) => (
-          <a href={`/articles/${article.slug}`}
+          <a href={`/articles/${article.id}`}
             class="block bg-[var(--warehouse-surface)] border border-[var(--warehouse-border)] rounded-lg p-6 hover:-translate-y-1 hover:border-indigo-500 hover:shadow-lg hover:shadow-indigo-500/10 transition-all duration-300">
             <h3 class="font-semibold mb-2">{article.data.title}</h3>
             <p class="text-gray-400 text-sm mb-4">{article.data.description}</p>

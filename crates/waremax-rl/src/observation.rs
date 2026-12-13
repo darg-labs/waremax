@@ -131,7 +131,10 @@ pub fn build_observation(ctx: &PolicyContext, task_id: TaskId) -> Option<Observa
 }
 
 fn node_xy(ctx: &PolicyContext, node: waremax_core::NodeId) -> (f64, f64) {
-    ctx.map.get_node(node).map(|n| (n.x, n.y)).unwrap_or((0.0, 0.0))
+    ctx.map
+        .get_node(node)
+        .map(|n| (n.x, n.y))
+        .unwrap_or((0.0, 0.0))
 }
 
 fn norm(v: f64, scale: f64) -> f32 {

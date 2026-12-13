@@ -7,7 +7,8 @@ use waremax_policies::{
     ContinuousTrafficPolicy, DueTimePolicy, EdgeTrafficPolicy, FifoPolicy, LeastBusyPolicy,
     LeastQueuePolicy, NearestRobotPolicy, NearestStationPolicy, NoBatchingPolicy, PriorityPolicy,
     RerouteOnWaitPolicy, RoundRobinPolicy, StationAssignmentPolicy, StrictPriorityPolicy,
-    TaskAllocationPolicy, TrafficPolicy, WaitAtNodePolicy, WorkloadBalancedPolicy, ZoneBatchingPolicy,
+    TaskAllocationPolicy, TrafficPolicy, WaitAtNodePolicy, WorkloadBalancedPolicy,
+    ZoneBatchingPolicy,
 };
 
 /// Create a PolicySet from scenario configuration

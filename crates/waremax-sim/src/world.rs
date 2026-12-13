@@ -11,9 +11,9 @@ use waremax_map::{NodeType, ReservationManager, Router, TrafficManager, Warehous
 use waremax_metrics::{EventTraceCollector, TimeSeriesCollector};
 use waremax_policies::{
     BatchingPolicy, CoarseTrafficPolicy, DeadlockResolver, EdgeTrafficPolicy, LeastQueuePolicy,
-    NearestRobotPolicy, NoBatchingPolicy, PolicyContext, PriorityPolicy,
-    StationAssignmentPolicy, StrictPriorityPolicy, TaskAllocationPolicy, TrafficPolicy,
-    WaitAtNodePolicy, YoungestRobotBacksUp,
+    NearestRobotPolicy, NoBatchingPolicy, PolicyContext, PriorityPolicy, StationAssignmentPolicy,
+    StrictPriorityPolicy, TaskAllocationPolicy, TrafficPolicy, WaitAtNodePolicy,
+    YoungestRobotBacksUp,
 };
 use waremax_storage::{BinAddress, Inventory, Rack, Sku, SkuCatalog};
 
@@ -434,7 +434,11 @@ impl World {
     pub fn find_sku_bins(&self, sku_id: SkuId, quantity: u32) -> Vec<(BinAddress, NodeId)> {
         self.inventory
             .find_sku(sku_id)
-            .filter(|addr| self.inventory.get_quantity(addr).is_some_and(|q| q >= quantity))
+            .filter(|addr| {
+                self.inventory
+                    .get_quantity(addr)
+                    .is_some_and(|q| q >= quantity)
+            })
             .filter_map(|addr| {
                 self.racks
                     .get(&addr.rack_id)

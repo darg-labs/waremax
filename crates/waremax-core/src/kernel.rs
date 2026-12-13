@@ -161,11 +161,10 @@ impl Kernel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::OrderId;
 
     #[test]
     fn test_kernel_basic() {
-        let mut kernel = Kernel::new();
+        let kernel = Kernel::new();
         assert_eq!(kernel.now(), SimTime::ZERO);
         assert!(!kernel.has_events());
     }

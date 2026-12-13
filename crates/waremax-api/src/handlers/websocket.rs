@@ -201,7 +201,9 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, session_id: Stri
                         let err_msg = serde_json::to_string(&WebSocketMessage::Error {
                             message: format!("Command failed: {}", e),
                         })
-                        .unwrap_or_else(|_| r#"{"type":"Error","message":"Command failed"}"#.to_string());
+                        .unwrap_or_else(|_| {
+                            r#"{"type":"Error","message":"Command failed"}"#.to_string()
+                        });
                         let _ = error_tx.send(err_msg);
                     }
                 }

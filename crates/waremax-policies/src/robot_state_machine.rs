@@ -38,7 +38,9 @@ impl StateMachine for RobotStateMachinePolicy {
 
         match (current, event) {
             // Idle robot can be assigned a task (starts moving)
-            (Idle, TaskAssignment { .. }) => Ok(Moving { destination: waremax_core::NodeId(0) }),
+            (Idle, TaskAssignment { .. }) => Ok(Moving {
+                destination: waremax_core::NodeId(0),
+            }),
 
             // Moving robot arrives at node → various next states
             (Moving { .. }, RobotArriveNode { .. }) => {
@@ -52,7 +54,9 @@ impl StateMachine for RobotStateMachinePolicy {
             (Moving { .. }, RobotPickup { .. }) => Ok(Idle),
 
             // Waiting robot can resume moving
-            (Waiting { .. }, RobotWaitEnd { .. }) => Ok(Moving { destination: waremax_core::NodeId(0) }),
+            (Waiting { .. }, RobotWaitEnd { .. }) => Ok(Moving {
+                destination: waremax_core::NodeId(0),
+            }),
 
             // Servicing robot finishes service
             (Servicing { .. }, StationServiceEnd { .. }) => Ok(Idle),
@@ -64,11 +68,9 @@ impl StateMachine for RobotStateMachinePolicy {
             (Charging { .. }, RobotChargingEnd { .. }) => Ok(Idle),
 
             // SeekingCharge robot arrives at charging station
-            (SeekingCharge { destination, .. }, RobotArriveNode { .. }) => {
-                Ok(Charging {
-                    at_station: *destination,
-                })
-            }
+            (SeekingCharge { destination, .. }, RobotArriveNode { .. }) => Ok(Charging {
+                at_station: *destination,
+            }),
 
             // Failed robot goes to maintenance
             (Failed, MaintenanceStart { .. }) => Ok(InMaintenance {
@@ -81,7 +83,10 @@ impl StateMachine for RobotStateMachinePolicy {
 
             // SeekingMaintenance robot arrives at maintenance station
             (
-                SeekingMaintenance { destination, is_repair },
+                SeekingMaintenance {
+                    destination,
+                    is_repair,
+                },
                 RobotArriveNode { .. },
             ) => Ok(InMaintenance {
                 at_station: *destination,
@@ -89,11 +94,15 @@ impl StateMachine for RobotStateMachinePolicy {
             }),
 
             // Robot can fail from almost any active state
-            (Idle | Moving { .. } | Waiting { .. } | Servicing { .. } | PickingUp { .. },
-             RobotFailure { .. }) => Ok(Failed),
+            (
+                Idle | Moving { .. } | Waiting { .. } | Servicing { .. } | PickingUp { .. },
+                RobotFailure { .. },
+            ) => Ok(Failed),
 
             // Robot can start charging from idle when battery is low
-            (Idle, RobotChargingStart { station_id, .. }) => Ok(Charging { at_station: *station_id }),
+            (Idle, RobotChargingStart { station_id, .. }) => Ok(Charging {
+                at_station: *station_id,
+            }),
 
             // Robot can start seeking charge from idle
             (Idle, RobotLowBattery { .. }) => Ok(SeekingCharge {
@@ -133,7 +142,7 @@ impl StateMachine for RobotStateMachinePolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use waremax_core::{ChargingStationId, MaintenanceStationId, NodeId, RobotId, StationId, TaskId};
+    use waremax_core::{ChargingStationId, MaintenanceStationId, RobotId, StationId, TaskId};
 
     #[test]
     fn test_idle_to_moving() {
@@ -143,7 +152,10 @@ mod tests {
             task_id: TaskId(1),
             robot_id: RobotId(0),
         };
-        assert!(matches!(sm.transition(&state, &event, &()).unwrap(), RobotState::Moving { .. }));
+        assert!(matches!(
+            sm.transition(&state, &event, &()).unwrap(),
+            RobotState::Moving { .. }
+        ));
     }
 
     #[test]
@@ -169,7 +181,10 @@ mod tests {
             station_id: ChargingStationId(0),
             energy_charged_wh: 100.0,
         };
-        assert_eq!(sm.transition(&state, &event, &()).unwrap(), RobotState::Idle);
+        assert_eq!(
+            sm.transition(&state, &event, &()).unwrap(),
+            RobotState::Idle
+        );
     }
 
     #[test]
@@ -183,7 +198,10 @@ mod tests {
         };
         assert!(matches!(
             sm.transition(&state, &event, &()).unwrap(),
-            RobotState::InMaintenance { is_repair: true, .. }
+            RobotState::InMaintenance {
+                is_repair: true,
+                ..
+            }
         ));
     }
 }

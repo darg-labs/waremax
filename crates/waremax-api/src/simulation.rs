@@ -394,11 +394,13 @@ impl ControllableSimulation {
                 node_id,
                 from_node,
             } => {
-                let old_state = self
-                    .world
-                    .robots
-                    .get(robot_id)
-                    .map(|r| format!("{:?}", r.state).split_whitespace().next().unwrap_or("Unknown").to_string());
+                let old_state = self.world.robots.get(robot_id).map(|r| {
+                    format!("{:?}", r.state)
+                        .split_whitespace()
+                        .next()
+                        .unwrap_or("Unknown")
+                        .to_string()
+                });
                 let _ = self.update_tx.send(SimUpdate::RobotMoved {
                     robot_id: robot_id.0,
                     from_node: from_node.0,
@@ -499,7 +501,9 @@ impl ControllableSimulation {
                 });
             }
             SimEvent::MetricsSampleTick => {
-                let _ = self.update_tx.send(SimUpdate::MetricsUpdate(self.compute_metrics()));
+                let _ = self
+                    .update_tx
+                    .send(SimUpdate::MetricsUpdate(self.compute_metrics()));
                 let _ = self.update_tx.send(SimUpdate::Tick {
                     time_s: self.kernel.now().as_seconds(),
                     events_processed: self.events_processed,

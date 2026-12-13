@@ -35,6 +35,8 @@ pub enum RewardMode {
 }
 
 impl RewardMode {
+    // Returns Option rather than Result, so it is not a `FromStr` impl.
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "sparse" => Some(Self::Sparse),

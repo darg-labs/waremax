@@ -26,12 +26,7 @@ pub trait EdgeTrafficPolicy: Send + Sync {
     ) -> bool;
 
     /// Can `robot` enter `node`?
-    fn can_enter_node(
-        &self,
-        traffic: &TrafficManager,
-        node: NodeId,
-        robot: RobotId,
-    ) -> bool;
+    fn can_enter_node(&self, traffic: &TrafficManager, node: NodeId, robot: RobotId) -> bool;
 
     /// Called when `robot` successfully enters `edge` from `from` to `to`.
     fn on_enter_edge(
@@ -44,28 +39,13 @@ pub trait EdgeTrafficPolicy: Send + Sync {
     );
 
     /// Called when `robot` leaves `edge`.
-    fn on_leave_edge(
-        &mut self,
-        traffic: &mut TrafficManager,
-        edge: EdgeId,
-        robot: RobotId,
-    );
+    fn on_leave_edge(&mut self, traffic: &mut TrafficManager, edge: EdgeId, robot: RobotId);
 
     /// Called when `robot` enters `node`.
-    fn on_enter_node(
-        &mut self,
-        traffic: &mut TrafficManager,
-        node: NodeId,
-        robot: RobotId,
-    );
+    fn on_enter_node(&mut self, traffic: &mut TrafficManager, node: NodeId, robot: RobotId);
 
     /// Called when `robot` leaves `node`.
-    fn on_leave_node(
-        &mut self,
-        traffic: &mut TrafficManager,
-        node: NodeId,
-        robot: RobotId,
-    );
+    fn on_leave_node(&mut self, traffic: &mut TrafficManager, node: NodeId, robot: RobotId);
 
     /// Called during continuous tracking with a position update.
     ///
@@ -82,12 +62,7 @@ pub trait EdgeTrafficPolicy: Send + Sync {
     /// Periodic tick (e.g. for cleanup or revalidation).
     ///
     /// Default no-op.
-    fn tick(
-        &mut self,
-        _traffic: &mut TrafficManager,
-        _current_time: SimTime,
-    ) {
-    }
+    fn tick(&mut self, _traffic: &mut TrafficManager, _current_time: SimTime) {}
 }
 
 /// Capacity-based coarse policy that matches the original v0 behavior.
@@ -124,12 +99,7 @@ impl EdgeTrafficPolicy for CoarseTrafficPolicy {
         traffic.can_enter_edge(edge, robot)
     }
 
-    fn can_enter_node(
-        &self,
-        traffic: &TrafficManager,
-        node: NodeId,
-        robot: RobotId,
-    ) -> bool {
+    fn can_enter_node(&self, traffic: &TrafficManager, node: NodeId, robot: RobotId) -> bool {
         traffic.can_enter_node(node, robot)
     }
 
@@ -144,30 +114,15 @@ impl EdgeTrafficPolicy for CoarseTrafficPolicy {
         traffic.enter_edge(edge, robot);
     }
 
-    fn on_leave_edge(
-        &mut self,
-        traffic: &mut TrafficManager,
-        edge: EdgeId,
-        robot: RobotId,
-    ) {
+    fn on_leave_edge(&mut self, traffic: &mut TrafficManager, edge: EdgeId, robot: RobotId) {
         traffic.leave_edge(edge, robot);
     }
 
-    fn on_enter_node(
-        &mut self,
-        traffic: &mut TrafficManager,
-        node: NodeId,
-        robot: RobotId,
-    ) {
+    fn on_enter_node(&mut self, traffic: &mut TrafficManager, node: NodeId, robot: RobotId) {
         traffic.enter_node(node, robot);
     }
 
-    fn on_leave_node(
-        &mut self,
-        traffic: &mut TrafficManager,
-        node: NodeId,
-        robot: RobotId,
-    ) {
+    fn on_leave_node(&mut self, traffic: &mut TrafficManager, node: NodeId, robot: RobotId) {
         traffic.leave_node(node, robot);
     }
 }
@@ -236,10 +191,8 @@ impl EdgeTrafficPolicy for ContinuousTrafficPolicy {
             if edge_length > 0.0 {
                 let min_gap = self.safety_distance_m / edge_length;
                 for state in states {
-                    if state.from == from && state.to == to {
-                        if state.progress < min_gap {
-                            return false; // Too close to robot ahead
-                        }
+                    if state.from == from && state.to == to && state.progress < min_gap {
+                        return false; // Too close to robot ahead
                     }
                 }
             }
@@ -248,12 +201,7 @@ impl EdgeTrafficPolicy for ContinuousTrafficPolicy {
         true
     }
 
-    fn can_enter_node(
-        &self,
-        traffic: &TrafficManager,
-        node: NodeId,
-        robot: RobotId,
-    ) -> bool {
+    fn can_enter_node(&self, traffic: &TrafficManager, node: NodeId, robot: RobotId) -> bool {
         traffic.can_enter_node(node, robot)
     }
 
@@ -274,31 +222,16 @@ impl EdgeTrafficPolicy for ContinuousTrafficPolicy {
         }
     }
 
-    fn on_leave_edge(
-        &mut self,
-        traffic: &mut TrafficManager,
-        edge: EdgeId,
-        robot: RobotId,
-    ) {
+    fn on_leave_edge(&mut self, traffic: &mut TrafficManager, edge: EdgeId, robot: RobotId) {
         traffic.leave_edge(edge, robot);
         traffic.remove_continuous_state(edge, robot);
     }
 
-    fn on_enter_node(
-        &mut self,
-        traffic: &mut TrafficManager,
-        node: NodeId,
-        robot: RobotId,
-    ) {
+    fn on_enter_node(&mut self, traffic: &mut TrafficManager, node: NodeId, robot: RobotId) {
         traffic.enter_node(node, robot);
     }
 
-    fn on_leave_node(
-        &mut self,
-        traffic: &mut TrafficManager,
-        node: NodeId,
-        robot: RobotId,
-    ) {
+    fn on_leave_node(&mut self, traffic: &mut TrafficManager, node: NodeId, robot: RobotId) {
         traffic.leave_node(node, robot);
     }
 

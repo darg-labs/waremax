@@ -5,8 +5,8 @@ pub mod batching;
 pub mod deadlock;
 pub mod destination;
 pub mod priority;
-pub mod station;
 pub mod robot_state_machine;
+pub mod station;
 pub mod traffic;
 pub mod traffic_control;
 pub mod traits;
@@ -37,9 +37,7 @@ pub use traffic::{AdaptiveTrafficPolicy, RerouteOnWaitPolicy, WaitAtNodePolicy};
 pub use traffic::{TrafficAction, TrafficPolicy, TrafficPolicyContext};
 
 // Edge traffic control policies (v4)
-pub use traffic_control::{
-    CoarseTrafficPolicy, ContinuousTrafficPolicy, EdgeTrafficPolicy,
-};
+pub use traffic_control::{CoarseTrafficPolicy, ContinuousTrafficPolicy, EdgeTrafficPolicy};
 
 // Deadlock resolution policies (v2)
 pub use deadlock::create_deadlock_resolver;

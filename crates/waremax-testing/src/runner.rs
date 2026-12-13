@@ -232,7 +232,9 @@ pub fn build_world_from_config(scenario: &ScenarioConfig) -> World {
     world.map = map;
     world.router = Router::new(true);
     // v6: congestion-aware routing (occupancy-weighted Dijkstra) when configured.
-    world.router.set_congestion_weight(scenario.traffic.congestion_weight);
+    world
+        .router
+        .set_congestion_weight(scenario.traffic.congestion_weight);
     world.congestion_routing = scenario.traffic.congestion_weight > 0.0;
     world.traffic = TrafficManager::new(
         scenario.traffic.node_capacity_default,

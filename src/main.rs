@@ -1822,7 +1822,9 @@ fn run_ui(port: u16, _open: bool) {
         println!("Waremax API server starting on http://localhost:{}", port);
         println!("  Press Ctrl+C to stop\n");
 
-        let listener = tokio::net::TcpListener::bind(addr).await.expect("Failed to bind");
+        let listener = tokio::net::TcpListener::bind(addr)
+            .await
+            .expect("Failed to bind");
         if let Err(e) = axum::serve(listener, app).await {
             eprintln!("Server error: {}", e);
             std::process::exit(1);

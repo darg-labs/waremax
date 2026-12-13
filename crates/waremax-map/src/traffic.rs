@@ -236,12 +236,7 @@ impl TrafficManager {
     }
 
     /// Update the progress of a robot on an edge.
-    pub fn update_continuous_progress(
-        &mut self,
-        edge: EdgeId,
-        robot: RobotId,
-        progress: f64,
-    ) {
+    pub fn update_continuous_progress(&mut self, edge: EdgeId, robot: RobotId, progress: f64) {
         if let Some(states) = self.continuous_states.get_mut(&edge) {
             for state in states.iter_mut() {
                 if state.robot_id == robot {
@@ -253,10 +248,7 @@ impl TrafficManager {
     }
 
     /// Remove a robot's continuous state from an edge.
-    pub fn remove_continuous_state(&mut self,
-        edge: EdgeId,
-        robot: RobotId,
-    ) {
+    pub fn remove_continuous_state(&mut self, edge: EdgeId, robot: RobotId) {
         if let Some(states) = self.continuous_states.get_mut(&edge) {
             states.retain(|s| s.robot_id != robot);
             if states.is_empty() {
@@ -273,6 +265,9 @@ impl TrafficManager {
 
     /// Get the capacity of an edge.
     pub fn edge_capacity(&self, edge: EdgeId) -> u32 {
-        self.edge_capacity.get(&edge).copied().unwrap_or(self.default_edge_capacity)
+        self.edge_capacity
+            .get(&edge)
+            .copied()
+            .unwrap_or(self.default_edge_capacity)
     }
 }

@@ -225,6 +225,7 @@ impl EventHandler {
     }
 
     /// v4: Handle robot position update during edge traversal
+    #[allow(clippy::too_many_arguments)]
     fn handle_robot_position_update(
         &self,
         kernel: &mut Kernel,
@@ -237,10 +238,12 @@ impl EventHandler {
         progress: f64,
     ) {
         // Delegate to edge traffic policy
-        world
-            .policies
-            .edge_traffic
-            .on_position_update(&mut world.traffic, edge_id, robot_id, progress);
+        world.policies.edge_traffic.on_position_update(
+            &mut world.traffic,
+            edge_id,
+            robot_id,
+            progress,
+        );
 
         // Get edge length and robot speed for scheduling next update
         let edge_length = world
@@ -259,8 +262,7 @@ impl EventHandler {
                     let total = travel_time.as_seconds();
                     let remaining = total - elapsed;
                     if remaining > interval {
-                        let next_progress =
-                            ((elapsed + interval) / total).clamp(0.0, 1.0);
+                        let next_progress = ((elapsed + interval) / total).clamp(0.0, 1.0);
                         kernel.schedule_after(
                             SimTime::from_seconds(interval),
                             SimEvent::RobotPositionUpdate {
@@ -573,11 +575,13 @@ impl EventHandler {
         _metrics: &mut MetricsCollector,
     ) {
         // v4: Use edge traffic policy for entry check
-        if !world
-            .policies
-            .edge_traffic
-            .can_enter_edge(&world.traffic, edge_id, robot_id, from_node, to_node)
-        {
+        if !world.policies.edge_traffic.can_enter_edge(
+            &world.traffic,
+            edge_id,
+            robot_id,
+            from_node,
+            to_node,
+        ) {
             // v1: Record wait event for congestion metrics
             world
                 .time_series
@@ -625,10 +629,13 @@ impl EventHandler {
             .policies
             .edge_traffic
             .on_leave_node(&mut world.traffic, from_node, robot_id);
-        world
-            .policies
-            .edge_traffic
-            .on_enter_edge(&mut world.traffic, edge_id, robot_id, from_node, to_node);
+        world.policies.edge_traffic.on_enter_edge(
+            &mut world.traffic,
+            edge_id,
+            robot_id,
+            from_node,
+            to_node,
+        );
 
         // v1: Record edge traversal for congestion metrics
         world.time_series.record_edge_traversal(edge_id);
@@ -665,22 +672,22 @@ impl EventHandler {
 
             // v4: If using continuous policy, schedule position updates
             if let Some(interval) = get_position_update_interval(world) {
-                    let mut next_time = current_time + SimTime::from_seconds(interval);
-                    while next_time < arrival_time {
-                        let progress =
-                            (next_time - current_time).as_seconds() / travel_time.as_seconds();
-                        kernel.schedule_at(
-                            next_time,
-                            SimEvent::RobotPositionUpdate {
-                                robot_id,
-                                edge_id,
-                                from_node,
-                                to_node,
-                                progress: progress.clamp(0.0, 1.0),
-                            },
-                        );
-                        next_time = next_time + SimTime::from_seconds(interval);
-                    }
+                let mut next_time = current_time + SimTime::from_seconds(interval);
+                while next_time < arrival_time {
+                    let progress =
+                        (next_time - current_time).as_seconds() / travel_time.as_seconds();
+                    kernel.schedule_at(
+                        next_time,
+                        SimEvent::RobotPositionUpdate {
+                            robot_id,
+                            edge_id,
+                            from_node,
+                            to_node,
+                            progress: progress.clamp(0.0, 1.0),
+                        },
+                    );
+                    next_time += SimTime::from_seconds(interval);
+                }
             }
 
             kernel.schedule_after(
@@ -785,7 +792,9 @@ impl EventHandler {
                                     &world.traffic,
                                 )
                             } else {
-                                world.router.find_route(&world.map, robot_current, station_node)
+                                world
+                                    .router
+                                    .find_route(&world.map, robot_current, station_node)
                             };
                             if let Some(route) = route_opt {
                                 if let Some(robot) = world.get_robot_mut(robot_id) {

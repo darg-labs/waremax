@@ -64,14 +64,20 @@ fn same_seed_same_actions_is_deterministic_within_one_env() {
     let mut env = RlEnv::new(test_scenario(), RewardConfig::default());
     let a = drive(&mut env, 42);
     let b = drive(&mut env, 42); // reuse env: must drain + restart cleanly
-    assert_eq!(a, b, "reusing an env with the same seed must reproduce exactly");
+    assert_eq!(
+        a, b,
+        "reusing an env with the same seed must reproduce exactly"
+    );
 }
 
 #[test]
 fn same_seed_is_deterministic_across_fresh_envs() {
     let a = drive(&mut RlEnv::new(test_scenario(), RewardConfig::default()), 7);
     let b = drive(&mut RlEnv::new(test_scenario(), RewardConfig::default()), 7);
-    assert_eq!(a, b, "two independent envs/worker threads must reproduce exactly");
+    assert_eq!(
+        a, b,
+        "two independent envs/worker threads must reproduce exactly"
+    );
 }
 
 #[test]
@@ -133,8 +139,14 @@ fn routed_mode_is_deterministic() {
 fn episode_runs_and_terminates() {
     let mut env = RlEnv::new(test_scenario(), RewardConfig::default());
     let fp = drive(&mut env, 1);
-    assert!(fp.steps > 0, "scenario should produce at least one allocation decision");
-    assert!(env.is_done(), "env should be marked done after a full episode");
+    assert!(
+        fp.steps > 0,
+        "scenario should produce at least one allocation decision"
+    );
+    assert!(
+        env.is_done(),
+        "env should be marked done after a full episode"
+    );
 }
 
 #[test]

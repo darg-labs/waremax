@@ -33,7 +33,9 @@ async fn main() {
         tracing::info!("CORS origins: {:?}", config.cors_origins);
     }
 
-    let listener = tokio::net::TcpListener::bind(addr).await.expect("Failed to bind");
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .expect("Failed to bind");
     axum::serve(listener, app).await.expect("Server error");
 }
 

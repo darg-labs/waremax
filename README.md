@@ -71,7 +71,7 @@ A learning-curve figure (candidate vs. flattened MLP) is at [`crates/waremax-gym
 ### Install (Rust CLI)
 
 ```bash
-git clone https://github.com/Skelf-Research/waremax.git
+git clone https://github.com/skelf-labs/waremax.git
 cd waremax
 cargo install --path .
 waremax --version
@@ -274,7 +274,7 @@ On the built-in scenarios, *no* — they match round-robin / nearest-robot but d
 Start with `routed` (per-decision controllable cost). The `attribution` mode is also strong, and exposes the simulator's causal delay decomposition. `dense` and `sparse` are baselines, not recommendations.
 
 **Is the project actively maintained?**
-Yes — it backs an ongoing research effort. See [`docs/`](docs/) for design notes and [open issues](https://github.com/Skelf-Research/waremax/issues) for the roadmap.
+Yes — it backs an ongoing research effort. See [`docs/`](docs/) for design notes and [open issues](https://github.com/skelf-labs/waremax/issues) for the roadmap.
 
 ## Documentation
 
@@ -293,7 +293,7 @@ If you use WareMax in your research, please cite:
   title  = {When Does Learning to Dispatch Help? A Deterministic Benchmark
             and a Controllability Principle for Reward Design in Warehouse Robotics},
   author = {Sarkar, Dipankar},
-  note   = {WareMax benchmark; \url{https://github.com/Skelf-Research/waremax}},
+  note   = {WareMax benchmark; \url{https://github.com/skelf-labs/waremax}},
   year   = {2026}
 }
 ```
@@ -303,7 +303,7 @@ If you use WareMax in your research, please cite:
 Contributions are welcome — bug reports, scenario contributions, new heuristic baselines, new reward modes, alternative RL algorithms, or paper-ready ablations.
 
 ```bash
-git clone https://github.com/Skelf-Research/waremax.git
+git clone https://github.com/skelf-labs/waremax.git
 cd waremax
 cargo test --workspace        # Rust unit + determinism tests
 ```

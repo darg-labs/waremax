@@ -16,6 +16,11 @@ pub struct StepInfo {
     pub lateness_delta_s: f64,
     pub pending: usize,
     pub sim_time_s: f64,
+    /// Robot the *previous* decision handed to the simulator (`None` for a
+    /// no-op, an invalid index, or a heuristic that found no robot). The
+    /// simulator may still drop that assignment if the robot was already
+    /// claimed earlier in the same dispatch round.
+    pub prev_choice: Option<u32>,
     /// Populated only on the terminal step.
     pub final_metrics: Option<FinalMetrics>,
     /// True if the episode ended because the simulation worker panicked.
@@ -34,6 +39,14 @@ pub struct FinalMetrics {
     pub throughput_per_hour: f64,
     pub on_time_rate: f64,
     pub robot_utilization: f64,
+    /// Orders not yet complete when the horizon is reached.
+    pub orders_open: u32,
+    /// Of those, orders whose due time had already passed at the horizon.
+    pub orders_open_overdue: u32,
+    /// On-time completions / (completions + `orders_open_overdue`), in [0, 1].
+    /// Unlike `on_time_rate`, this also charges work left unserved past its
+    /// due time, so it cannot be raised by leaving hard orders open.
+    pub service_level: f64,
 }
 
 /// A message from the simulation worker to the agent.
@@ -53,13 +66,58 @@ pub enum Message {
     },
 }
 
+/// A built-in heuristic dispatcher the agent can delegate a decision to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heuristic {
+    NearestRobot,
+    LeastBusy,
+    RoundRobin,
+    Auction,
+    WorkloadBalanced,
+}
+
+impl Heuristic {
+    pub const ALL: [Heuristic; 5] = [
+        Heuristic::NearestRobot,
+        Heuristic::LeastBusy,
+        Heuristic::RoundRobin,
+        Heuristic::Auction,
+        Heuristic::WorkloadBalanced,
+    ];
+
+    /// The scenario-config name of this heuristic (`policies.task_allocation.type`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Heuristic::NearestRobot => "nearest_robot",
+            Heuristic::LeastBusy => "least_busy",
+            Heuristic::RoundRobin => "round_robin",
+            Heuristic::Auction => "auction",
+            Heuristic::WorkloadBalanced => "workload_balanced",
+        }
+    }
+
+    /// Parse a scenario-config name; `None` if unknown.
+    pub fn from_name(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|h| h.name() == s)
+    }
+}
+
 /// A message from the agent to the simulation worker.
 #[derive(Debug, Clone)]
 pub enum ActionMsg {
     /// Choose the candidate at this index into `Observation::candidate_robot_ids`.
+    /// An out-of-range index allocates no robot, like [`ActionMsg::NoOp`].
     Choose(usize),
-    /// Explicitly allocate no robot this round (`allocate` returns `None`).
+    /// Explicitly allocate no robot this round (`allocate` returns `None`). The
+    /// task stays pending and is offered again at the next dispatch round.
     NoOp,
-    /// Abort the in-flight episode (used when resetting early); worker drains and exits.
+    /// Let a built-in heuristic make this decision. The heuristic instance is
+    /// built from the scenario's policy config once per episode and keeps its
+    /// own state (e.g. the round-robin cursor) across delegated decisions, so
+    /// delegating every decision reproduces a pure heuristic run exactly.
+    Heuristic(Heuristic),
+    /// Abort the in-flight episode (used when resetting early). The policy stops
+    /// consulting the agent, the worker runs the discarded remainder of the
+    /// episode to the horizon and sends a terminal message.
     Abort,
 }

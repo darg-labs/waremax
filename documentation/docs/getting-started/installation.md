@@ -8,7 +8,7 @@ This guide covers how to install Waremax on your system.
 
 | Requirement | Minimum | Recommended |
 |-------------|---------|-------------|
-| **Rust** | 1.70+ | Latest stable |
+| **Rust** | 1.89+ | Latest stable |
 | **Memory** | 4 GB | 8+ GB |
 | **Disk** | 500 MB | 1+ GB |
 | **OS** | Linux, macOS, Windows | Linux |
@@ -23,7 +23,7 @@ Clone the repository and build with Cargo:
 
 ```bash
 # Clone the repository
-git clone https://github.com/waremax/waremax.git
+git clone https://github.com/skelf-labs/waremax.git
 cd waremax
 
 # Build in release mode

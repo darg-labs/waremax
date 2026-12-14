@@ -13,13 +13,15 @@ use std::thread::{self, JoinHandle};
 
 use crossbeam_channel::{bounded, Receiver, Sender};
 use waremax_config::ScenarioConfig;
+use waremax_core::RobotId;
 use waremax_metrics::SimulationReport;
-use waremax_sim::SimulationRunner;
+use waremax_policies::TaskAllocationPolicy;
+use waremax_sim::{create_policies, SimulationRunner};
 use waremax_testing::runner::build_world_from_config;
 
 use crate::observation::Observation;
 use crate::policy::RlPolicy;
-use crate::protocol::{ActionMsg, FinalMetrics, Message, StepInfo};
+use crate::protocol::{ActionMsg, FinalMetrics, Heuristic, Message, StepInfo};
 use crate::reward::{self, RewardConfig, RewardSnapshot};
 
 /// Result of a single `step`.
@@ -73,6 +75,14 @@ impl RlEnv {
 
     /// Start a new episode with the given seed and return the first observation.
     pub fn reset(&mut self, seed: u64) -> Observation {
+        self.reset_with_info(seed).0
+    }
+
+    /// Like [`RlEnv::reset`], but also return the first decision's `StepInfo`
+    /// (its `reward` is always zero and is not returned). If the episode
+    /// produced no decisions at all, the info is the terminal one and
+    /// [`RlEnv::is_done`] is true.
+    pub fn reset_with_info(&mut self, seed: u64) -> (Observation, StepInfo) {
         // Drain and join any previous episode.
         self.abort_and_join();
 
@@ -93,9 +103,13 @@ impl RlEnv {
         *report_slot.lock().unwrap() = None;
 
         let obs_tx_terminal = obs_tx.clone();
+        let last_choice: Arc<Mutex<Option<RobotId>>> = Arc::new(Mutex::new(None));
+        let last_choice_terminal = last_choice.clone();
 
         let worker = thread::spawn(move || {
-            let policy = RlPolicy::new(obs_tx, action_rx, reward_cfg.clone(), snapshot);
+            let policy = RlPolicy::new(obs_tx, action_rx, reward_cfg.clone(), snapshot)
+                .with_heuristics(heuristics_for(&scenario))
+                .with_last_choice(last_choice);
             let mut world = build_world_from_config(&scenario);
             world.policies.task_allocation = Box::new(policy);
             // Attribution-shaped reward needs the per-task delay attribution
@@ -117,11 +131,12 @@ impl RlEnv {
                     None
                 };
                 let final_snap = reward::snapshot_from(&w.orders, &w.tasks, attribution);
-                (report, final_snap)
+                let open = open_orders(&w.orders, report.duration_s);
+                (report, final_snap, open)
             }));
 
             let terminal = match result {
-                Ok((report, final_snap)) => {
+                Ok((report, final_snap, open)) => {
                     let prev = snapshot_for_terminal.lock().unwrap().clone();
                     let reward = reward::delta(&prev, &final_snap, &reward_cfg);
                     let info = StepInfo {
@@ -130,7 +145,8 @@ impl RlEnv {
                         lateness_delta_s: final_snap.cum_lateness_s - prev.cum_lateness_s,
                         pending: final_snap.pending,
                         sim_time_s: report.duration_s,
-                        final_metrics: Some(final_metrics(&report)),
+                        prev_choice: last_choice_terminal.lock().unwrap().map(|r| r.0),
+                        final_metrics: Some(final_metrics(&report, open)),
                         errored: false,
                     };
                     *report_slot.lock().unwrap() = Some(report);
@@ -160,15 +176,15 @@ impl RlEnv {
         // Receive the first message (the first decision, or a terminal if the
         // episode produced no allocation decisions at all).
         match self.obs_rx.as_ref().unwrap().recv() {
-            Ok(Message::Decision { obs, .. }) => obs,
-            Ok(Message::Terminal { obs, .. }) => {
+            Ok(Message::Decision { obs, info, .. }) => (obs, info),
+            Ok(Message::Terminal { obs, info, .. }) => {
                 self.done = true;
                 self.join_worker();
-                obs
+                (obs, info)
             }
             Err(_) => {
                 self.done = true;
-                Observation::zeros()
+                (Observation::zeros(), StepInfo::default())
             }
         }
     }
@@ -230,8 +246,9 @@ impl RlEnv {
         }
     }
 
-    /// Drain an in-flight episode to completion (replying Abort to every pending
-    /// decision) and join the worker, so no thread is leaked across episodes.
+    /// End an in-flight episode: reply Abort to the pending decision (after which
+    /// the policy stops consulting the agent), wait for the terminal message and
+    /// join the worker, so no thread is leaked across episodes.
     fn abort_and_join(&mut self) {
         if let (Some(tx), Some(rx)) = (self.action_tx.take(), self.obs_rx.take()) {
             loop {
@@ -254,7 +271,36 @@ impl Drop for RlEnv {
     }
 }
 
-fn final_metrics(report: &SimulationReport) -> FinalMetrics {
+/// One instance of every built-in heuristic, built by the same factory and from
+/// the same policy config (e.g. auction weights) as a pure heuristic run.
+fn heuristics_for(scenario: &ScenarioConfig) -> Vec<(Heuristic, Box<dyn TaskAllocationPolicy>)> {
+    Heuristic::ALL
+        .into_iter()
+        .map(|h| {
+            let mut cfg = scenario.policies.clone();
+            cfg.task_allocation.alloc_type = h.name().to_string();
+            (h, create_policies(&cfg).task_allocation)
+        })
+        .collect()
+}
+
+/// (open, open and overdue) order counts at simulated time `end_s`.
+fn open_orders(
+    orders: &std::collections::HashMap<waremax_core::OrderId, waremax_entities::Order>,
+    end_s: f64,
+) -> (u32, u32) {
+    let mut open = 0u32;
+    let mut overdue = 0u32;
+    for o in orders.values().filter(|o| !o.is_complete()) {
+        open += 1;
+        if o.due_time.is_some_and(|d| d.as_seconds() <= end_s) {
+            overdue += 1;
+        }
+    }
+    (open, overdue)
+}
+
+fn final_metrics(report: &SimulationReport, (open, overdue): (u32, u32)) -> FinalMetrics {
     // Prefer SLA-based on-time rate / lateness when available, matching the
     // `metrics_from_report` path on the Python side so the comparison table is
     // apples-to-apples. Fall back to completed-vs-late when no SLA data.
@@ -270,7 +316,17 @@ fn final_metrics(report: &SimulationReport) -> FinalMetrics {
             (rate, 0.0)
         }
     };
+    let on_time = report.orders_completed.saturating_sub(report.orders_late);
+    let denom = report.orders_completed + overdue;
+    let service_level = if denom > 0 {
+        on_time as f64 / denom as f64
+    } else {
+        0.0
+    };
     FinalMetrics {
+        orders_open: open,
+        orders_open_overdue: overdue,
+        service_level,
         orders_completed: report.orders_completed,
         orders_late: report.orders_late,
         avg_cycle_time_s: report.avg_cycle_time_s,

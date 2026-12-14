@@ -2,22 +2,22 @@
 
 # WareMax
 
-**An open, deterministic warehouse-robotics simulator and reinforcement-learning benchmark for task allocation in Robotic Mobile Fulfillment Systems (RMFS).**
+**A deterministic warehouse-robotics simulator and reinforcement-learning benchmark for task allocation in Robotic Mobile Fulfillment Systems (RMFS).**
 
+[![CI](https://github.com/skelf-labs/waremax/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/skelf-labs/waremax/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.70%2B-orange.svg?style=flat-square)](https://www.rust-lang.org/)
-[![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?style=flat-square)](https://www.python.org/)
-[![Gymnasium](https://img.shields.io/badge/gymnasium-env-9cf.svg?style=flat-square)](https://gymnasium.farama.org/)
+[![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg?style=flat-square)](Cargo.toml)
+[![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-3776ab.svg?style=flat-square)](.github/workflows/ci.yml)
+[![Gymnasium](https://img.shields.io/badge/gymnasium-Waremax%2F*--v0-9cf.svg?style=flat-square)](docs/environment.md)
 [![Status](https://img.shields.io/badge/status-research-yellow.svg?style=flat-square)](#research)
 
-[Website](https://waremax.skelfresearch.com) ·
-[Getting Started](#getting-started) ·
-[RL Quickstart](#reinforcement-learning-quickstart) ·
+[Quickstart](#quickstart) ·
+[Environment](docs/environment.md) ·
+[Baselines](docs/baselines.md) ·
+[LLM agents](docs/llm-agents.md) ·
 [Research](#research) ·
-[Concepts](#concepts) ·
-[FAQ](#faq) ·
-[Cite](#citation) ·
-[Skelf Research](https://skelfresearch.com)
+[Documentation](https://docs.skelfresearch.com/waremax/) ·
+[Cite](#citation)
 
 </div>
 
@@ -25,61 +25,143 @@
 
 ## What is WareMax?
 
-**WareMax** is a high-performance discrete-event simulator (DES) for **Robotic Mobile Fulfillment Systems** (RMFS) — fleets of autonomous mobile robots (AMRs) that move inventory to pick stations, in the style of Kiva / Amazon Robotics. It ships with:
+**WareMax** is a discrete-event simulator (DES) for **Robotic Mobile Fulfillment Systems** (RMFS): fleets of autonomous mobile robots (AMRs) that carry inventory to pick stations, in the style of Kiva / Amazon Robotics. It is released as an RL benchmark for the dispatching decision, *which robot serves which pick task*:
 
-- A **deterministic** simulator core in Rust: identical seed and action sequence produce **byte-identical** trajectories.
-- A **Gymnasium**-style reinforcement-learning environment exposing the task-allocation decision as a semi-Markov decision process (SMDP), with PyO3 bindings.
-- **Instrumented causal delay attribution** — per-task decomposition of cycle time into assignment wait, travel, station queue, congestion, and service.
-- Four built-in **reward modes** for dispatching (sparse, dense, attribution, per-decision routed) and a **permutation-equivariant candidate-scoring policy** for use with [MaskablePPO](https://sb3-contrib.readthedocs.io/en/master/modules/ppo_mask.html).
-- A **resumable experiment grid** that produces multi-seed mean ± CI tables across scenarios.
-- Heuristic baselines (nearest-robot, least-busy, round-robin, auction, workload-balanced) for apples-to-apples comparison.
+- **Gymnasium environments** `Waremax/<Scenario>-v0` over a Rust simulator, with an action mask over candidate robots and five reward modes (sparse, dense, attribution, attribution_full, routed). The full contract is in [`docs/environment.md`](docs/environment.md).
+- **Deterministic.** The same seed and action sequence give the same trajectory, and tests check this.
+- **Heuristic baselines** (nearest-robot, least-busy, round-robin, auction, workload-balanced) that the environment can delegate to. A run that delegates every decision reproduces the pure-Rust heuristic run exactly.
+- **Delay attribution**: each task's cycle time split into assignment wait, travel, station queue, congestion and service, usable as a reward signal.
+- **An LLM-agent tool interface** (experimental): the same simulator behind text tools, an OpenEnv MCP server and a TRL `environment_factory` adapter, scored from deterministic KPIs. See [`docs/llm-agents.md`](docs/llm-agents.md).
+- **Simulation tooling** for operations questions: a CLI for runs, parameter sweeps, A/B tests (Welch's t) and reports.
 
-It is built for two audiences: **operations engineers** sizing fleets and comparing policies before deployment, and **researchers** running reproducible RL experiments on warehouse dispatching.
+## Results at a glance
 
-## Highlights
+Service level (%: on-time orders ÷ orders completed or overdue at the end of the shift), mean ± 95% CI over 30 seeds. Produced by [`benchmark.py`](crates/waremax-gym/python/benchmark.py); raw rows in [`baselines_v0.csv`](crates/waremax-gym/python/results/baselines_v0.csv); method and full tables in [`docs/baselines.md`](docs/baselines.md).
 
-- 🔒 **Reproducible.** A property the project actively tests — including a fix for several latent HashMap-iteration determinism bugs in the simulator core (so prior seeded results on the unfixed simulator were silently irreproducible).
-- 🧪 **Research-grade benchmark.** Determinism + a Gym interface + delay attribution + a multi-scenario grid + persisted CSV results make experiments cleanly comparable.
-- 🦀 **Fast.** Pure-Rust event-driven core with mimalloc; trains thousands of episodes on a laptop CPU.
-- 🐍 **Pythonic.** PyO3 + maturin → `pip install`-style workflow once built; usable from `stable-baselines3` and `sb3-contrib`.
-- 🧩 **Configurable structure.** Tunable load, fleet size, traffic capacity, congestion-aware routing, smart pickup-bin selection, and inventory SKU count make it easy to study *when* dispatching intelligence has leverage.
-- 📈 **Statistical tooling.** Parameter sweeps, A/B tests with Welch's t-test, benchmarking with regression detection — built in.
+| policy | StandardModerate | StandardTight | PeakTight | Congested |
+|---|---|---|---|---|
+| round_robin | 99.5 ± 1.0 | 98.1 ± 1.4 | 99.8 ± 0.2 | 54.3 ± 10.6 |
+| masked-random | 100.0 ± 0.0 | 98.4 ± 1.1 | 99.9 ± 0.1 | 54.3 ± 10.5 |
+| nearest_robot (= auction = workload_balanced) | 99.7 ± 0.5 | 97.1 ± 2.2 | 96.8 ± 1.4 | 49.2 ± 10.1 |
+| least_busy | 96.7 ± 2.2 | 86.1 ± 6.1 | 90.8 ± 3.3 | 33.5 ± 8.1 |
 
-## Why WareMax?
+- **A random valid robot is as good as the best heuristic** on all four scenarios: the paired differences against round-robin are within ±0.5 points and none is significant. These scenarios mostly reward *not* dispatching badly; only Congested leaves much headroom.
+- **The committed PPO agents** (MaskablePPO, 40k steps, 3 training seeds) match the strong heuristics but do not beat them, nor masked-random. The results, their provenance and the scope of this negative result are in [`docs/baselines.md`](docs/baselines.md#ppo-results-committed).
+- `auction` and `workload_balanced` currently reduce to `nearest_robot` ([known issue](docs/baselines.md#known-issues)).
 
-| You want to… | WareMax gives you |
-|---|---|
-| Pick a fleet size before procuring robots | Deterministic sweeps over `robots.count` with CIs |
-| Compare dispatching policies under stress | Heuristic baselines + RL agents on identical seeds |
-| Train an RL dispatcher | Gymnasium env, MaskablePPO, candidate-scoring policy |
-| Decompose where time is lost in a warehouse | Per-task delay attribution + root-cause reporter |
-| Study *when* learning helps vs. heuristics | Tunable scenario structure (load, congestion, replicas) |
-| Run reproducible RMFS research | Determinism guarantees + a resumable experiment grid |
+## Quickstart
 
-## Research
-
-WareMax was built to support a research program characterizing when learned policies beat heuristics for warehouse dispatching. The accompanying paper is *“When Does Learning to Dispatch Help? A Deterministic Benchmark and a Controllability Principle for Reward Design in Warehouse Robotics.”* Key findings, each backed by multi-seed committed data under [`crates/waremax-gym/python/results/`](crates/waremax-gym/python/results):
-
-1. **Representation × reward interaction.** A permutation-equivariant *candidate-scoring* policy paired with a reward targeting the delay the decision controls reaches strong-heuristic SLA attainment (~97% on-time); a flattened MLP — or a naive dense/sparse reward — plateaus near the weakest heuristic (~82–85%). Neither ingredient suffices alone.
-2. **Controllability principle for reward design.** Restricting attribution to delay the agent can *control* (assignment wait, travel-to-pickup) is directionally better than additionally penalizing the *uncontrollable* delay (congestion, station queue). Reported with significance test (Welch's t).
-3. **Bounded leverage.** Across four control levers (allocation, congestion-aware routing, reward design, pickup-bin choice) and a range of regimes, learned dispatching matches but does not beat simple heuristics here, because the system is capacity- and destination-contention-bound; state-blind round-robin is near-optimal.
-
-A learning-curve figure (candidate vs. flattened MLP) is at [`crates/waremax-gym/python/results/learning_curves.pdf`](crates/waremax-gym/python/results/learning_curves.pdf); a CSV grid at [`runs.csv`](crates/waremax-gym/python/results/runs.csv).
-
-## Getting Started
-
-### Install (Rust CLI)
+Building the Python package compiles the Rust extension, so you need a [Rust toolchain](https://rustup.rs) (1.89 or newer) and Python 3.10–3.13.
 
 ```bash
 git clone https://github.com/skelf-labs/waremax.git
 cd waremax
-cargo install --path .
-waremax --version
+python -m venv .venv && . .venv/bin/activate
+pip install ./crates/waremax-gym          # builds the extension with maturin; installs gymnasium and numpy
 ```
 
-### Run a deterministic simulation
+A complete episode with a masked-random policy, then the same seed under a built-in heuristic ([`examples/python/quickstart.py`](examples/python/quickstart.py); CI runs this file and checks that it matches the block below):
+
+```python
+import json
+
+import gymnasium as gym
+import numpy as np
+
+import waremax_gym  # registers the Waremax/* environment IDs
+
+env = gym.make("Waremax/StandardTight-v0")  # reward_mode="routed" by default
+rng = np.random.default_rng(0)
+
+obs, info = env.reset(seed=1000)
+episode_return, decisions = 0.0, 0
+terminated = truncated = False
+while not (terminated or truncated):
+    # Only rows flagged in the mask are real candidate robots.
+    valid_actions = np.flatnonzero(obs["action_mask"])
+    action = int(rng.choice(valid_actions))  # a masked-random policy
+    obs, reward, terminated, truncated, info = env.step(action)
+    episode_return += reward
+    decisions += 1
+
+# The final step's info carries the end-of-shift KPIs.
+print(f"{decisions} decisions over {info['sim_time_s']:.0f} simulated seconds, "
+      f"return {episode_return:.2f}")
+print(f"masked-random: on-time {info['on_time_rate']:.1%}, "
+      f"service level {info['service_level']:.1%}, "
+      f"{info['orders_completed']} orders completed")
+
+# The same scenario and seed under a built-in heuristic, for comparison.
+report = json.loads(waremax_gym.run_baseline(
+    "round_robin", seed=1000, **waremax_gym.scenario_kwargs("StandardTight")))
+print(f"round_robin:   on-time {1 - report['sla']['sla_miss_rate']:.1%}, "
+      f"{report['orders_completed']} orders completed")
+```
+
+Output:
+
+```
+66 decisions over 900 simulated seconds, return 12.81
+masked-random: on-time 100.0%, service level 100.0%, 13 orders completed
+round_robin:   on-time 100.0%, 13 orders completed
+```
+
+The episode ends with `terminated=True` when the simulated shift is over; `truncated` is always `False` (there is no step limit). Each step is one dispatch decision, and decisions are irregularly spaced in simulated time. See [variable time and discounting](docs/environment.md#variable-time-between-decisions-and-discounting).
+
+### Environments
+
+| ID | Layout | Fleet | Due time | Horizon | What it stresses |
+|---|---|---|---|---|---|
+| `Waremax/Quick-v0` | 5×5 grid | 3 robots | preset | 10 min | smoke test |
+| `Waremax/StandardModerate-v0` | 10×10 grid | 10 robots | 3 min | 15 min | moderate SLA pressure |
+| `Waremax/StandardTight-v0` | 10×10 grid | 10 robots | 2 min | 15 min | tight SLA |
+| `Waremax/PeakTight-v0` | 15×15 grid | 20 robots | 2 min | 12 min | peak-hour arrival rate |
+| `Waremax/Congested-v0` | 10×10 grid | 12 robots | 4 min | 15 min | 5 orders/min, node capacity 1, edge capacity 2 |
+
+`gym.make(id, reward_mode=...)` selects the reward (default `routed`). Observations are a `Dict` of `robots` (64×8), `task` (6) and `action_mask` (64); the action is a robot slot. `env.unwrapped.decision_context()` returns the same decision as named fields (robot ids, distances, open orders).
+
+### Baselines
 
 ```bash
+# every heuristic plus masked-random, 4 scenarios x 30 seeds -> results/baselines_v0.{csv,md}
+python crates/waremax-gym/python/benchmark.py --seeds 30
+```
+
+### Train MaskablePPO
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # CPU-only torch first
+pip install "./crates/waremax-gym[train]"                             # stable-baselines3, sb3-contrib
+python crates/waremax-gym/python/train_ppo.py \
+    --preset standard --duration 15 --due-time 2 \
+    --timesteps 40000 --eval-seeds 8 \
+    --reward-modes sparse,dense,attribution,routed \
+    --policy candidate
+
+# the full resumable grid behind results/runs.csv and results/tables.md
+python crates/waremax-gym/python/experiments.py --train-seeds 3 --eval-seeds 8 --timesteps 40000
+```
+
+## LLM agents (experimental)
+
+`waremax_gym.WarehouseOperator` puts the simulator behind six text tools (`get_state`, `query_orders`, `assign_task`, `defer_task`, `advance_time`, `finish`). The reward is the end-of-shift service level computed by the simulator, and every episode can be replayed exactly from its action log. The operator is also served as an [OpenEnv](https://github.com/meta-pytorch/OpenEnv) MCP environment ([`integrations/openenv`](integrations/openenv)) and wrapped for TRL's `environment_factory` ([`integrations/trl`](integrations/trl)). CI drives these with scripted agents and calls no model. There are no LLM results yet. Details and limits: [`docs/llm-agents.md`](docs/llm-agents.md).
+
+## Research
+
+WareMax was built to study when learned policies beat heuristics for warehouse dispatching. The accompanying paper (unpublished) is *“When Does Learning to Dispatch Help? A Deterministic Benchmark and a Controllability Principle for Reward Design in Warehouse Robotics.”* The findings below come from the committed experiment grid under [`crates/waremax-gym/python/results/`](crates/waremax-gym/python/results): MaskablePPO, 40k timesteps, 3 training seeds (8 for two Congested rows), each evaluated on seeds 1000–1007. See [`docs/baselines.md`](docs/baselines.md#ppo-results-committed) for the tables and provenance.
+
+1. **Representation × reward interaction.** On StandardTight, a permutation-equivariant *candidate-scoring* policy with the `routed` or `attribution` reward reaches 96–97% on-time. That is the level of the best heuristics (98%) and of masked-random (97.4% on the same seeds). A flattened MLP, or the dense/sparse rewards, ends at 82–88%, *below* masked-random and near the weakest heuristic (least-busy, 81.5%). The right representation and reward avoid learning a harmful dispatcher; neither alone does.
+2. **Controllability principle for reward design.** On Congested, attribution restricted to delay the decision controls (assignment wait, travel to pickup) scores above attribution that also charges uncontrollable delay (congestion, station queue): 56.0% vs 51.6% on-time over 8 training seeds each. The difference is directional only: Welch's t = 1.45, two-sided p ≈ 0.17, so not significant at the 5% level.
+3. **Learned dispatchers match but do not beat strong heuristics here.** In none of the four scenarios does a PPO configuration have a higher mean on-time rate than the best heuristic, and state-blind round-robin has the highest or tied-highest heuristic mean in all four. The new masked-random baseline shows why: these scenarios offer little dispatching leverage. **Scope:** these four scenarios, allocation-only control, a 40k-step budget and 3–8 training seeds. Larger budgets, other architectures or regimes where dispatching has more leverage may change this.
+
+A learning-curve figure (candidate vs. flattened MLP) is at [`learning_curves.pdf`](crates/waremax-gym/python/results/learning_curves.pdf).
+
+## Simulator CLI
+
+```bash
+cargo install --path .
+waremax --version
+
 # Built-in preset
 waremax run --preset standard -o results/
 
@@ -91,53 +173,6 @@ waremax compare scenario.yaml \
     --param policies.task_allocation=nearest_robot \
     --param policies.task_allocation=least_busy \
     --param policies.task_allocation=round_robin
-```
-
-### Build the Python RL extension
-
-```bash
-python -m venv .venv && . .venv/bin/activate
-pip install -r crates/waremax-gym/python/requirements.txt
-pip install torch --index-url https://download.pytorch.org/whl/cpu   # for training
-maturin develop -m crates/waremax-gym/Cargo.toml --release
-```
-
-## Reinforcement Learning Quickstart
-
-### Heuristic baselines on a held-out seed set
-
-```bash
-PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/baseline.py \
-    --preset standard --duration 15 --due-time 2 --seeds 8
-```
-
-### Train MaskablePPO and compare reward modes
-
-```bash
-PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/train_ppo.py \
-    --preset standard --duration 15 --due-time 2 \
-    --timesteps 40000 --eval-seeds 8 \
-    --reward-modes sparse,dense,attribution,routed \
-    --policy candidate
-```
-
-### Run the full reproducible experiment grid
-
-```bash
-# resumable; appends to results/runs.csv and rebuilds results/tables.md
-PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/experiments.py \
-    --train-seeds 3 --eval-seeds 8 --timesteps 40000
-```
-
-### Use the env directly from Python
-
-```python
-from waremax_alloc_env import WaremaxAllocEnv
-env = WaremaxAllocEnv(preset="standard", duration_minutes=15,
-                      due_time_minutes=2, reward_mode="routed")
-obs, _ = env.reset(seed=42)
-# obs is a Dict({"robots": (64, 8), "task": (6,), "action_mask": (64,)})
-# action: index into masked candidates; use sb3-contrib MaskablePPO.
 ```
 
 ## Architecture
@@ -161,8 +196,11 @@ waremax/
     ├── waremax-statemachine    # Generic state-machine primitives
     ├── waremax-api             # Axum-based REST/WebSocket API
     ├── waremax-api-server      # API server binary
-    ├── waremax-rl              # 🆕 RL control seam (Gym-style env, attribution/routed rewards)
-    └── waremax-gym             # 🆕 PyO3 bindings + Python wrapper + training scripts
+    ├── waremax-rl              # RL control seam (Gym-style env, reward modes, heuristic delegation)
+    └── waremax-gym             # PyO3 bindings + the waremax_gym Python package + training scripts
+integrations/
+    ├── openenv                 # OpenEnv MCP server for LLM agents (experimental)
+    └── trl                     # TRL environment_factory adapter (experimental)
 ```
 
 Each crate has its own `README.md` with API entry points; see [Concepts](#concepts) for the cross-cutting ideas.
@@ -255,38 +293,35 @@ traffic:
 
 ## FAQ
 
-**How does WareMax compare to RAWSim-O / other RMFS simulators?**
-WareMax targets three properties prior simulators do not jointly provide: *exact* determinism (byte-identical replay), a first-class RL interface (Gymnasium + PyO3), and instrumented delay attribution usable as a reward signal. The Rust core also lets a single laptop run experiment grids that would take much longer in interpreted simulators.
+**How does WareMax relate to RAWSim-O and other RMFS simulators?**
+WareMax concentrates on three properties: exact determinism (replay from seed and actions), a first-class RL interface (Gymnasium over PyO3) and instrumented delay attribution that can serve as a reward. It does not try to match the modelling breadth of larger simulators.
 
 **Is the simulation actually reproducible?**
-Yes. We expose this as a property, test it, and fixed several core bugs (notably `HashMap`-iteration-dependent inventory placement and heuristic tie-breaking) that had previously made seeded results silently irreproducible. See [`waremax-rl/tests/determinism.rs`](crates/waremax-rl/tests/determinism.rs).
+Within one build and platform, yes: the same seed and action sequence give the same trajectory, and [`waremax-rl/tests/determinism.rs`](crates/waremax-rl/tests/determinism.rs) and the Python tests check it. Several `HashMap`-iteration-order bugs (inventory placement, heuristic tie-breaking) that made earlier seeded results irreproducible have been fixed. The exact scope is in [`docs/environment.md`](docs/environment.md#seeds-and-determinism).
 
 **Can I plug in my own dispatching policy?**
-Yes. Implement `TaskAllocationPolicy` (Rust) — a one-method trait — and add a single arm to `crates/waremax-sim/src/policy_factory.rs`. The RL `RlPolicy` is one such implementation. The same pattern applies to station assignment, batching, priority, and traffic policies.
-
-**Can I train RL without writing Rust?**
-Yes. Build the extension once with `maturin develop`, then everything is Python: `WaremaxAllocEnv` is a standard `gymnasium.Env`; pair it with `sb3_contrib.MaskablePPO` and the `CandidateScoringPolicy`. See [`crates/waremax-gym/python/train_ppo.py`](crates/waremax-gym/python/train_ppo.py).
+Yes. Implement `TaskAllocationPolicy` (Rust), a one-method trait, and add an arm to `crates/waremax-sim/src/policy_factory.rs`. The RL `RlPolicy` is one such implementation. The same pattern applies to station assignment, batching, priority and traffic policies. From Python, any function from observation to action works with the Gymnasium environment.
 
 **Do the RL agents beat the heuristics?**
-On the built-in scenarios, *no* — they match round-robin / nearest-robot but do not surpass them, because the system is capacity- and destination-contention-bound. This is itself a [finding](#research) of the paper. WareMax's tunable structure lets you study regimes where dispatching has genuine leverage.
+Not on the built-in scenarios with the committed training budget: the best PPO configurations match round-robin and nearest-robot but do not surpass them (see [Research](#research) for the scope). The tunable scenario structure is there to look for regimes where dispatching has more leverage.
 
 **What reward should I use?**
-Start with `routed` (per-decision controllable cost). The `attribution` mode is also strong, and exposes the simulator's causal delay decomposition. `dense` and `sparse` are baselines, not recommendations.
-
-**Is the project actively maintained?**
-Yes — it backs an ongoing research effort. See [`docs/`](docs/) for design notes and [open issues](https://github.com/skelf-labs/waremax/issues) for the roadmap.
+Start with `routed` (per-decision controllable cost, the default). `attribution` also does well and exposes the causal delay decomposition. `dense` and `sparse` are baselines, not recommendations. Report the KPIs (on-time rate, service level, p95 lateness), not the return: returns are not comparable across reward modes.
 
 ## Documentation
 
+- [Environment contract](docs/environment.md): observations, actions, masking, rewards, episode end, seeds
+- [Baselines](docs/baselines.md): heuristic and masked-random results, committed PPO results
+- [LLM agents](docs/llm-agents.md) (experimental)
 - [System architecture](docs/system-architecture.md)
 - [Simulation model](docs/simulation-model.md)
 - [Dispatching policies](docs/dispatching-policies.md)
 - [Roadmap](docs/roadmap.md)
-- [Per-crate API docs](https://docs.rs/waremax) (publish-pending)
+- [Documentation](https://docs.skelfresearch.com/waremax/)
 
 ## Citation
 
-If you use WareMax in your research, please cite:
+If you use WareMax in your research, please cite it (see also [`CITATION.cff`](CITATION.cff)):
 
 ```bibtex
 @unpublished{waremax2026,
@@ -300,15 +335,14 @@ If you use WareMax in your research, please cite:
 
 ## Contributing
 
-Contributions are welcome — bug reports, scenario contributions, new heuristic baselines, new reward modes, alternative RL algorithms, or paper-ready ablations.
+Contributions are welcome: bug reports, scenarios, heuristic baselines, reward modes, RL algorithms and LLM-agent harnesses. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately via [GitHub](https://github.com/skelf-labs/waremax/security/advisories/new) (see [SECURITY.md](SECURITY.md)).
 
 ```bash
-git clone https://github.com/skelf-labs/waremax.git
-cd waremax
-cargo test --workspace        # Rust unit + determinism tests
+cargo test --workspace                                    # Rust unit and determinism tests
+pip install -e "./crates/waremax-gym[test]" && pytest crates/waremax-gym/python/tests
 ```
 
-Please open an issue before substantial changes so we can align on direction.
+Please open an issue before substantial changes so we can agree on direction.
 
 ## License
 
@@ -316,16 +350,12 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 
-<sub>Keywords: warehouse robotics, robotic mobile fulfillment system, RMFS, AMR, autonomous mobile robot, discrete-event simulation, DES, reinforcement learning benchmark, Gymnasium environment, MaskablePPO, attribution-shaped reward, dispatching, task allocation, multi-agent path finding, MAPF, Kiva, fleet sizing, throughput, p95 lateness, Rust, PyO3.</sub>
+<sub>Keywords: warehouse robotics, robotic mobile fulfillment system, RMFS, AMR, autonomous mobile robot, discrete-event simulation, DES, reinforcement learning benchmark, Gymnasium environment, MaskablePPO, LLM agents, tool use, OpenEnv, dispatching, task allocation, Kiva, fleet sizing, throughput, p95 lateness, Rust, PyO3.</sub>
 
 ---
 
-## Part of Skelf Research
+A public release from [Skelf Labs](https://github.com/skelf-labs), an open-research AI lab based in Scotland.
 
-`waremax` is built by **[Skelf Research](https://skelfresearch.com)** — an independent UK AI research lab publishing production-grade open-source projects.
+[Documentation](https://docs.skelfresearch.com/waremax/)
 
-🌐 [Website](https://waremax.skelfresearch.com) · 📚 [Documentation](https://docs.skelfresearch.com/waremax) · 🔬 [All projects](https://skelfresearch.com/projects) · 🤗 [Hugging Face](https://huggingface.co/skelfresearch)
-
-**Related projects:** [numaperf](https://numaperf.skelfresearch.com) (NUMA-first Rust runtime) · [sigc](https://sigc.skelfresearch.com) (the quant's compiler) · [gpuemu](https://gpuemu.skelfresearch.com) (GPU kernel correctness)
-
-<sub>Released under MIT / Apache-2.0. © Skelf Research Limited.</sub>
+<sub>Released under MIT. © the Skelf Labs contributors.</sub>

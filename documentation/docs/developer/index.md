@@ -84,7 +84,7 @@ Help improve Waremax.
 ### Prerequisites
 
 ```bash
-# Rust toolchain (1.70+)
+# Rust toolchain (1.89+)
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 # Clone repository

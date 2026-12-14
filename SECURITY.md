@@ -1,55 +1,52 @@
 # Security Policy
 
-## Supported Versions
+## Supported versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.1.x   | :white_check_mark: |
+WareMax has no tagged releases yet. Security fixes land on the `main` branch;
+please reproduce issues against the latest `main` before reporting.
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-We take security vulnerabilities seriously. If you discover a security issue, please report it responsibly.
+Report vulnerabilities privately through
+[GitHub private vulnerability reporting](https://github.com/skelf-labs/waremax/security/advisories/new).
+Do not include vulnerability details in public issues, pull requests or discussions.
 
-### How to Report
+Please include:
 
-1. **Do not** open a public GitHub issue for security vulnerabilities
-2. Email security concerns to the maintainers privately
-3. Include as much detail as possible:
-   - Description of the vulnerability
-   - Steps to reproduce
-   - Potential impact
-   - Suggested fix (if any)
+- a description of the vulnerability and the affected component (simulator core,
+  CLI, Python bindings, REST/WebSocket API, LLM-agent integrations, frontends)
+- steps to reproduce, ideally with a minimal scenario file
+- the potential impact
+- a suggested fix, if you have one
 
-### What to Expect
+We will acknowledge the report on the advisory thread, keep you updated while we
+investigate, and credit you in the published advisory unless you prefer to remain
+anonymous.
 
-- Acknowledgment of your report within 48 hours
-- Regular updates on the progress of addressing the issue
-- Credit in the security advisory (unless you prefer to remain anonymous)
+## Scope
 
-### Scope
+In scope:
 
-This security policy applies to:
-- The Waremax simulation engine and CLI
-- Official configuration schemas
-- Dependencies managed by this project
+- the WareMax simulation engine, CLI and configuration parsing
+- the Python bindings (`waremax-gym`) and the integrations under `integrations/`
+- the REST/WebSocket API server and the frontends in this repository
+- dependencies pinned by this repository's lockfiles
 
 Out of scope:
-- Third-party integrations not maintained by this project
-- Issues in upstream dependencies (please report those to the respective projects)
 
-## Security Best Practices
+- vulnerabilities in upstream dependencies themselves (please report those upstream;
+  we will still bump affected pins here)
+- third-party services and integrations not maintained in this repository
 
-When using Waremax:
+## Safe use
 
-- Keep your installation up to date
-- Validate configuration files before running simulations
-- Be cautious when running scenarios from untrusted sources
-- Review output directories to avoid overwriting important files
+- Treat scenario files from untrusted sources as untrusted input, and validate them
+  with `waremax validate` before running.
+- The API server and the OpenEnv server in `integrations/openenv/` are research tools
+  with no authentication. Do not expose them on a public network.
 
-## Disclosure Policy
+## Disclosure
 
-We follow coordinated disclosure:
-1. Reporter submits vulnerability privately
-2. We investigate and develop a fix
-3. Fix is released with a security advisory
-4. Public disclosure after users have had time to update
+We follow coordinated disclosure: a report is received privately, we investigate and
+prepare a fix, the fix lands with a GitHub security advisory, and details are made
+public after users have had time to update.

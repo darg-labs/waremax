@@ -1,0 +1,68 @@
+"""WareMax: deterministic warehouse task-allocation environments.
+
+Importing this package registers the Gymnasium IDs ``Waremax/<Scenario>-v0``::
+
+    import gymnasium as gym
+    import waremax_gym  # noqa: F401  (registers the IDs)
+
+    env = gym.make("Waremax/StandardTight-v0")
+
+Contents:
+
+- :class:`WaremaxAllocEnv`: the Gymnasium environment (one step per allocation decision).
+- :data:`SCENARIOS` / :data:`ENV_IDS`: the named benchmark scenarios and their IDs.
+- :func:`run_baseline`: run a built-in heuristic on a scenario and seed, returning the
+  simulation report as JSON.
+- :class:`WarehouseOperator`: a text/tool interface for LLM agents (experimental).
+"""
+
+from importlib.metadata import PackageNotFoundError, version
+
+from waremax_gym._native import (
+    HEURISTICS,
+    MAX_OPEN_ORDERS,
+    MAX_ROBOTS,
+    ROBOT_FEATS,
+    TASK_FEATS,
+    WaremaxEnv,
+    run_baseline,
+)
+from waremax_gym.env import WaremaxAllocEnv, make_env
+from waremax_gym.operator import WarehouseOperator, replay
+from waremax_gym.scenarios import (
+    BENCHMARK_SCENARIOS,
+    DEFAULT_REWARD_MODE,
+    ENV_IDS,
+    SCENARIOS,
+    env_id,
+    register_envs,
+    scenario_kwargs,
+)
+
+try:
+    __version__ = version("waremax-gym")
+except PackageNotFoundError:  # running from a source tree
+    __version__ = "0.0.0+unknown"
+
+register_envs()
+
+__all__ = [
+    "BENCHMARK_SCENARIOS",
+    "DEFAULT_REWARD_MODE",
+    "ENV_IDS",
+    "HEURISTICS",
+    "MAX_OPEN_ORDERS",
+    "MAX_ROBOTS",
+    "ROBOT_FEATS",
+    "SCENARIOS",
+    "TASK_FEATS",
+    "WarehouseOperator",
+    "WaremaxAllocEnv",
+    "WaremaxEnv",
+    "env_id",
+    "make_env",
+    "register_envs",
+    "replay",
+    "run_baseline",
+    "scenario_kwargs",
+]

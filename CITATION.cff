@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use WareMax in your research, please cite the software as below."
+type: software
+title: "WareMax: a deterministic warehouse simulator and RL benchmark"
+abstract: >-
+  WareMax is a deterministic discrete-event simulator of robotic mobile
+  fulfilment systems, written in Rust. It provides Gymnasium environments for
+  the task-allocation (dispatching) decision, heuristic baselines, and an
+  experimental tool interface for LLM agents.
+authors:
+  - name: "Skelf Labs"
+repository-code: "https://github.com/skelf-labs/waremax"
+url: "https://github.com/skelf-labs/waremax"
+license: MIT
+keywords:
+  - reinforcement learning
+  - gymnasium
+  - warehouse robotics
+  - task allocation
+  - discrete-event simulation
+  - benchmark
+references:
+  - type: unpublished
+    title: "When Does Learning to Dispatch Help? A Deterministic Benchmark and a Controllability Principle for Reward Design in Warehouse Robotics"
+    authors:
+      - family-names: "Sarkar"
+        given-names: "Dipankar"
+    year: 2026
+    notes: "Manuscript; the experiments are in crates/waremax-gym/python/results."

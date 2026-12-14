@@ -37,16 +37,18 @@
 
 ## Results at a glance
 
-Service level (%: on-time orders ÷ orders completed or overdue at the end of the shift) on the `-v1` scenarios, mean ± 95% CI over 30 seeds (1000–1029). Produced by [`benchmark.py --version 1`](crates/waremax-gym/python/benchmark.py); raw rows in [`baselines_v1.csv`](crates/waremax-gym/python/results/baselines_v1.csv); method and all policies in [`docs/baselines.md`](docs/baselines.md#v1-baselines); how the scenarios were chosen in [`docs/headroom.md`](docs/headroom.md).
+Service level (%: on-time orders ÷ orders completed or overdue at the end of the shift) on the `-v1` scenarios, mean ± 95% CI over 30 seeds (1000–1029). Produced by [`benchmark.py --version 1`](crates/waremax-gym/python/benchmark.py); raw rows in [`baselines_v1.csv`](crates/waremax-gym/python/results/baselines_v1.csv) and, for the hard scenario, [`baselines_v1_hard.csv`](crates/waremax-gym/python/results/baselines_v1_hard.csv); method and all policies in [`docs/baselines.md`](docs/baselines.md#v1-baselines); how the scenarios were chosen in [`docs/headroom.md`](docs/headroom.md).
 
 | scenario | masked-random | best heuristic (auction) | rollout, causal | rollout, oracle | PPO, 50k steps |
 |---|---|---|---|---|---|
 | MixedFleetUrgent-v1 | 81.5 ± 2.7 | 91.3 ± 2.5 | 95.5 ± 1.4 | 98.9 ± 0.4 | – |
 | MixedFleetTight-v1 | 42.2 ± 3.7 | 75.5 ± 3.7 | 84.8 ± 2.4 | 93.5 ± 1.5 | 59.5 ± 3.9 |
 | MixedFleetTightPeak-v1 | 18.6 ± 5.0 | 49.7 ± 8.3 | 53.7 ± 7.8 | 85.6 ± 2.5 | 34.7 ± 7.0 |
+| MixedFleetTight30s-v1 (hard) | 10.5 ± 1.6 | 28.8 ± 2.2 | 36.7 ± 2.1 | 45.9 ± 1.7 | – |
 
-- **Good dispatching beats random by a wide margin.** `auction` (busy-aware in v1) is 9.8–33.3 points above masked-random, paired by seed; `least_busy` is 16–38 points below it and `round_robin` is level with it.
+- **Good dispatching beats random by a wide margin.** `auction` (busy-aware in v1) is 9.8–33.3 points above masked-random, paired by seed (18.3 on the hard scenario); `least_busy` is 16–38 points below it and `round_robin` is level with it.
 - **There is room above the best heuristic.** A one-step rollout over the simulator's own snapshots beats `auction` by 4.3 and 9.3 points without seeing the future (not significant on MixedFleetTightPeak: +4.0 ± 6.1), and by 7.6–35.9 points when it does (oracle). The rollout is a reference, not the optimum, and costs about 0.1–0.8 s per decision.
+- **A hard scenario.** MixedFleetTight30s-v1 (every order due 30 s after arrival) was added by a later sweep stage under the same selection rule; the causal rollout beats `auction` there by 7.9 ± 2.3 points. It has MixedFleetTight's dynamics with a stricter deadline, and masked-random is near the rule's 10% floor ([`docs/headroom.md`](docs/headroom.md#a-hard-band-stage-3)).
 - **A short PPO run** (MaskablePPO, 50k steps, 3 training seeds, mean shown) beats masked-random by 16–17 points and stays 15–16 points below `auction` ([`docs/baselines.md`](docs/baselines.md#ppo-on-v1)).
 
 <details>
@@ -138,15 +140,20 @@ The episode ends with `terminated=True` when the simulated shift is over; `trunc
 | `Waremax/MixedFleetUrgent-v1` | 15×15 grid | 40 robots, 0.5 / 2.0 m/s | 30% in 1 min, rest 4 min | 12 min | 9 orders/min, urgent orders first (easy) |
 | `Waremax/MixedFleetTight-v1` | 15×15 grid | 40 robots, 0.5 / 2.0 m/s | 1 min | 12 min | 9 orders/min (easy) |
 | `Waremax/MixedFleetTightPeak-v1` | 15×15 grid | 40 robots, 0.5 / 2.0 m/s | 1 min | 12 min | 12 orders/min (medium) |
+| `Waremax/MixedFleetTight30s-v1` | 15×15 grid | 40 robots, 0.5 / 2.0 m/s | 30 s | 12 min | 9 orders/min (hard) |
 
 The `-v1` scenarios were selected by a sweep for separating random, heuristic and search-based dispatching ([`docs/headroom.md`](docs/headroom.md)); in them `auction` and `workload_balanced` also consider busy robots. `gym.make(id, reward_mode=...)` selects the reward (default `routed`). Observations are a `Dict` of `robots` (64×8 in v0, 64×10 in v1, which adds robot speed and estimated travel time), `task` (6 in v0, 7 in v1) and `action_mask` (64); the action is a robot slot. `env.unwrapped.decision_context()` returns the same decision as named fields (robot ids, distances, open orders).
 
 ### Baselines
 
 ```bash
-# v1: every heuristic, masked-random and the two rollout references, 3 scenarios x 30 seeds
+# v1: every heuristic, masked-random and the two rollout references, 30 seeds
 # -> results/baselines_v1.{csv,md} (the rollouts dominate the cost; see docs/headroom.md)
-python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 16
+python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 16 \
+    --scenarios MixedFleetUrgent MixedFleetTight MixedFleetTightPeak
+# the hard scenario -> results/baselines_v1_hard.{csv,md}
+python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 8 \
+    --scenarios MixedFleetTight30s --out-name baselines_v1_hard
 
 # v0: every heuristic plus masked-random, 4 scenarios x 30 seeds -> results/baselines_v0.{csv,md}
 python crates/waremax-gym/python/benchmark.py --seeds 30

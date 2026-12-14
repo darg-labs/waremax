@@ -13,6 +13,7 @@ the file is named next to each claim.
 - [Rollout on v0](#rollout-on-v0)
 - [Building v1: levers, sweep and selection rule](#building-v1-levers-sweep-and-selection-rule)
 - [v1 results](#v1-results)
+- [A hard band: stage 3](#a-hard-band-stage-3)
 - [Cost of rollout](#cost-of-rollout)
 - [What the gaps mean for RL](#what-the-gaps-mean-for-rl)
 - [Limitations](#limitations)
@@ -37,9 +38,17 @@ the file is named next to each claim.
   (non-clairvoyant) rollout beats `auction` on the first two scenarios
   (+4.3 and +9.3 points) but not on MixedFleetTightPeak.
 - A 50,000-step MaskablePPO run (3 seeds) lands between random and `auction`.
+- A later sweep (stage 3) looked for a hard scenario under the same rule,
+  without the amendment. One of 8 candidates qualified and is registered as
+  `Waremax/MixedFleetTight30s-v1`: MixedFleetTight with every order due 30 s
+  after arrival. On the 30 benchmark seeds: random 10.5%, `auction` 28.8%,
+  causal rollout 36.7% (+7.9 ± 2.3 over `auction`), oracle rollout 45.9%.
+  The larger 64-robot layout did not qualify: masked-random collapsed below
+  10% wherever the best heuristic was under 50%.
 - Caveats: rollout is a reference, not the optimum; the selection rule was
-  amended after the sweep to fill an empty difficulty band; all three
-  scenarios share one layout.
+  amended after the v1 sweep to fill an empty difficulty band; all four
+  scenarios share one layout, and MixedFleetTight30s differs from
+  MixedFleetTight only in its due time.
 
 ## The v0 finding: masked-random matches the best heuristic
 
@@ -283,6 +292,93 @@ The per-policy tables (service level, on-time rate, p95 lateness, throughput,
 paired tests against masked-random and win/tie/loss counts) are in
 [`baselines.md`](baselines.md#v1-baselines).
 
+## A hard band: stage 3
+
+The v1 sweep left the hard band (best heuristic < 50%) empty, and
+MixedFleetTightPeak-v1, the amendment's medium pick, has no significant
+causal-rollout gain. Stage 3 is a separate sweep that tries to fill the hard
+band under the same rule
+([`headroom_sweep.py --stage hard`](../crates/waremax-gym/python/headroom_sweep.py)).
+
+**What was fixed before the screen** (commit `397a11e`, pushed before any
+stage-3 episode was run):
+
+- *Candidates* (8, all mixed-speed, 12-minute shift, busy-aware heuristics):
+  - `big`: the v1 layout (`peak_hours` grid, 40 robots) with tighter due
+    times than any v1 scenario, every order due 0.75 or 0.5 min after arrival,
+    at 9 or 12 orders/min;
+  - `xl`: a larger layout, the `high_load` preset (20×20 grid, 10 pick
+    stations) with 64 robots (the observation's limit), every order due 1 or
+    0.75 min after arrival, at 12 or 15 orders/min.
+- *Rule:* criteria (1)–(4) exactly as above, with the causal rollout and
+  without the amendment. Only hard-band candidates can be selected: the
+  qualifying one with the largest causal − best-heuristic gap, then the next
+  largest, up to three and at most two per layout.
+- *Seeds:* selection seeds 2000–2009 (as for v1); benchmark seeds 1000–1029.
+- *Feasibility limit:* no rollout for a candidate whose best heuristic
+  averages more than 6,000 decisions per episode.
+
+The only earlier run was a single `auction` episode of one `xl` candidate on
+seed 3000 (outside both seed sets), to check that the layout builds and is
+not overloaded. Bursty arrivals were not tried; the simulator has only
+Poisson and constant arrival processes.
+
+**One change after the screen.** Before the rollout phase, a skip was added
+for candidates whose best heuristic is outside the hard band, since this stage
+cannot select them (commit `fd282fe`). It saved two rollouts
+(`big-mix-due0.75-r9` and `xl-mix-due1-r12`, both medium) and does not
+change which candidates can qualify.
+
+**Result** (selection seeds, n = 10; service level %;
+[`headroom_sweep_hard.md`](../crates/waremax-gym/python/results/headroom_sweep_hard.md),
+raw rows in `headroom_sweep_hard.csv`):
+
+| candidate | random | best heuristic | causal | oracle | causal − best | verdict |
+|---|---|---|---|---|---|---|
+| big-mix-due0.75-r9 | 26.8 ± 5.2 | 64.6 ± 5.6 (auction) | – | – | – | medium band, not selectable |
+| big-mix-due0.75-r12 | 12.5 ± 5.1 | 42.6 ± 13.0 (auction) | 38.7 ± 11.8 | 67.7 ± 6.5 | −4.0 ± 10.5 | fails (2) |
+| big-mix-due0.5-r9 | 12.4 ± 3.1 | 31.8 ± 4.0 (auction) | 37.8 ± 4.6 | 48.5 ± 4.0 | +6.0 ± 4.5 | **selected** |
+| big-mix-due0.5-r12 | 4.9 ± 2.2 | 20.1 ± 7.0 (auction) | – | – | – | collapsed (4) |
+| xl-mix-due1-r12 | 13.2 ± 6.2 | 66.1 ± 11.8 (auction) | – | – | – | medium band, not selectable |
+| xl-mix-due1-r15 | 5.5 ± 2.4 | 52.3 ± 12.6 (auction) | – | – | – | collapsed (4); 7,131 decisions |
+| xl-mix-due0.75-r12 | 6.8 ± 3.7 | 45.4 ± 8.4 (auction) | – | – | – | collapsed (4) |
+| xl-mix-due0.75-r15 | 3.2 ± 1.7 | 36.6 ± 9.5 (auction) | – | – | – | collapsed (4); 7,131 decisions |
+
+`big-mix-due0.5-r9` is registered as **`Waremax/MixedFleetTight30s-v1`**.
+The larger layout never produced a hard candidate with a usable random
+baseline: on the `high_load` grid with 64 robots, masked-random fell below 10%
+in every candidate whose best heuristic was under 50%.
+
+**Benchmark seeds** (1000–1029, n = 30;
+[`baselines_v1_hard.md`](../crates/waremax-gym/python/results/baselines_v1_hard.md),
+raw rows in `baselines_v1_hard.csv`, generated by
+`benchmark.py --version 1 --scenarios MixedFleetTight30s --out-name baselines_v1_hard`):
+
+| scenario | masked-random | best heuristic | causal rollout | oracle rollout | best − random | causal − best | oracle − best |
+|---|---|---|---|---|---|---|---|
+| MixedFleetTight30s-v1 | 10.5 ± 1.6 | 28.8 ± 2.2 (auction) | 36.7 ± 2.1 | 45.9 ± 1.7 | +18.3 ± 2.4 | +7.9 ± 2.3 | +17.1 ± 1.8 |
+
+The causal rollout beats `auction` on 27 of 30 seeds (p < 0.001), and both
+rollouts beat it with paired CIs well away from 0. `nearest_robot` is
+4.4 ± 2.0 points below `auction`, `round_robin` level with random, and
+`least_busy` below random (0.7%).
+
+**What to keep in mind about this scenario.**
+
+- *Same dynamics as MixedFleetTight-v1, stricter objective.* Only the due time
+  differs (0.5 instead of 1 min). The built-in heuristics and masked-random
+  ignore due times, so on every benchmark seed they produce exactly the same
+  trajectories in both scenarios (same decisions, completions and cycle
+  times; checked against `baselines_v1.csv`); only their scores differ. A
+  policy that reads the due-time features or the reward (rollout, a learner)
+  can behave differently. The scenario is harder because fewer outcomes count
+  as on time, not because the warehouse is busier.
+- *Random is near the collapse threshold.* Masked-random is at 12.4% on the
+  selection seeds and 10.5 ± 1.6% on the benchmark seeds, close to the 10%
+  floor of criterion (4). "Beats random" is a low bar here.
+- *The hard band is filled by deadline pressure only.* Neither more robots on
+  a bigger grid nor more load produced a qualifying candidate.
+
 ## Cost of rollout
 
 From the same benchmark run (mean over 30 episodes; 24-core machine shared with
@@ -366,13 +462,15 @@ what a longer or better-designed training run can reach.
   strict-improvement rule let sampling noise trigger deviations from the base
   heuristic; on the heavier loads that cancels the gains. A more conservative
   rule or more samples might do better; neither was tried.
-- **One layout family.** All three v1 scenarios use the 40-robot mixed fleet on
+- **One layout family.** All four v1 scenarios use the 40-robot mixed fleet on
   the `peak_hours` grid. Smaller fleets, uniform speeds and the congested
   layout never separated the best heuristic from random in the sweep, so the
   benchmark does not cover them.
-- **No hard scenario.** No candidate with a best-heuristic service level
-  below 50% passed the separation criteria; overloading the fleet further
-  makes episodes too long for rollout.
+- **One hard scenario, and a narrow one.** In the v1 sweep no candidate with
+  a best-heuristic service level below 50% passed the separation criteria.
+  Stage 3 found one, MixedFleetTight30s, which shares MixedFleetTight's
+  dynamics (see [above](#a-hard-band-stage-3)); overloading the fleet or the
+  larger layout collapsed masked-random instead.
 - **Selection noise.** The sweep used 10 seeds per candidate; the benchmark
   then uses 30 disjoint seeds, so the reported v1 numbers are not inflated by
   the selection, but some candidates that were not selected might have
@@ -408,10 +506,21 @@ python crates/waremax-gym/python/headroom_sweep.py rollout --require-separation 
 python crates/waremax-gym/python/headroom_sweep.py select      # -> headroom_sweep_v1.md
 
 # the v1 baselines and the PPO runs
-python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 20     # -> baselines_v1.{csv,md}
+python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 20 \
+    --scenarios MixedFleetUrgent MixedFleetTight MixedFleetTightPeak               # -> baselines_v1.{csv,md}
 python crates/waremax-gym/python/train_ppo_v1.py --scenarios MixedFleetTight MixedFleetTightPeak \
     --timesteps 50000 --train-seeds 0 1 2 --jobs 6                                 # -> ppo_v1.csv
 python crates/waremax-gym/python/train_ppo_v1.py --summarize                       # -> ppo_v1.md
+```
+
+The hard band (stage 3; own CSV and report):
+
+```bash
+python crates/waremax-gym/python/headroom_sweep.py screen --stage hard                        # 8 candidates
+python crates/waremax-gym/python/headroom_sweep.py rollout --stage hard --require-separation  # the 2 that can qualify
+python crates/waremax-gym/python/headroom_sweep.py select --stage hard                        # -> headroom_sweep_hard.md
+python crates/waremax-gym/python/benchmark.py --version 1 --scenarios MixedFleetTight30s --seeds 30 \
+    --jobs 8 --out-name baselines_v1_hard                                                       # -> baselines_v1_hard.{csv,md}
 ```
 
 The partial screen of the abandoned high-load candidates is not reproduced by

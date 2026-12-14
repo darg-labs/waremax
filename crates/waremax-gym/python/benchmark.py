@@ -12,6 +12,9 @@ t-tests of every policy against masked-random, and a headroom table. It writes
 
     PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 16
 
+``--scenarios`` restricts a v1 run to some scenarios and ``--out-name`` sets the
+output file stem (the hard scenario is in ``baselines_v1_hard.{csv,md}``).
+
 Every policy is driven through the RL environment (heuristics via
 ``step_heuristic``), so each row also records the episode return under the
 registered default reward (``routed``). Delegating every decision to a

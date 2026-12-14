@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `Waremax/MixedFleetTight30s-v1`, a hard-band v1 scenario (every order due
+  30 s after arrival), selected by a separate sweep stage under the v1 rule
+  without its amendment (`headroom_sweep.py --stage hard`,
+  `results/headroom_sweep_hard.{csv,md}`). On 30 benchmark seeds:
+  masked-random 10.5%, `auction` 28.8%, causal rollout 36.7%, oracle rollout
+  45.9% (`results/baselines_v1_hard.{csv,md}`). `benchmark.py --version 1`
+  gains `--scenarios` and `--out-name`.
+- `integrations/llm_baseline`: a harness that drives the operator tool
+  interface with any OpenAI-compatible chat endpoint (temperature 0, committed
+  prompt), with tool-call validity accounting and scripted baselines; tested in
+  CI against a fake endpoint. See `docs/llm-agents.md`.
 - `-v1` Gymnasium IDs: scenarios selected for dispatching headroom by an
   auditable sweep (`headroom_sweep.py`, `results/headroom_sweep_v1.{csv,md}`),
   with the v1 observation layout (robot speed, estimated travel time, a finer

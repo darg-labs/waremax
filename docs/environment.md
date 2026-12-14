@@ -49,6 +49,7 @@ consecutive decisions varies.
 | `Waremax/MixedFleetUrgent-v1` | `peak_hours` | 12 min | 4 min; 30% urgent at 1 min | v1 common (below), 9 orders/min, `urgent_fraction=0.3`, `priority_policy="due_time"` | benchmark (v1) |
 | `Waremax/MixedFleetTight-v1` | `peak_hours` | 12 min | 1 min | v1 common, 9 orders/min | benchmark (v1) |
 | `Waremax/MixedFleetTightPeak-v1` | `peak_hours` | 12 min | 1 min | v1 common, 12 orders/min | benchmark (v1) |
+| `Waremax/MixedFleetTight30s-v1` | `peak_hours` | 12 min | 0.5 min | v1 common, 9 orders/min | benchmark (v1, hard band) |
 
 **v1 common settings:** 40 robots alternating between 0.5 and 2.0 m/s
 (`robot_speeds=[0.5, 2.0]`), `consider_busy_robots=True` (so `auction` and
@@ -67,8 +68,11 @@ performance for each; use those numbers rather than the names to judge
 difficulty. In short, on v0 masked-random is statistically indistinguishable
 from the best heuristic in all four scenarios, so they separate bad dispatching
 from reasonable dispatching but not reasonable from good. On v1 the best
-heuristic is 10–33 points above masked-random, at 91%, 76% and 50% service
-level.
+heuristic is 10–33 points above masked-random, at 91%, 76%, 50% and (on the
+hard MixedFleetTight30s) 29% service level. MixedFleetTight30s-v1 was added
+later by a separate sweep stage under the same rule
+([`headroom.md`](headroom.md#a-hard-band-stage-3)); it has MixedFleetTight-v1's
+dynamics and order stream with a 30-second due time.
 
 The registered IDs use `reward_mode="routed"`. Every constructor argument of
 `WaremaxAllocEnv` can be overridden through `gym.make`, e.g.

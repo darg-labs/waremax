@@ -14,13 +14,17 @@ is are in [`headroom.md`](headroom.md).
 ### Summary
 
 Service level (%), mean ± 95% CI over 30 seeds (1000–1029). Gaps are paired
-per-seed differences in points (mean ± 95% CI):
+per-seed differences in points (mean ± 95% CI). MixedFleetTight30s-v1, the
+hard band, was added later by a separate sweep stage
+([`headroom.md`](headroom.md#a-hard-band-stage-3)) and benchmarked separately
+([`baselines_v1_hard.csv`](../crates/waremax-gym/python/results/baselines_v1_hard.csv)):
 
 | scenario | masked-random | best heuristic (auction) | rollout, causal | rollout, oracle | best heuristic − random | causal − best heuristic | oracle − best heuristic |
 |---|---|---|---|---|---|---|---|
 | MixedFleetUrgent-v1 | 81.5 ± 2.7 | 91.3 ± 2.5 | 95.5 ± 1.4 | 98.9 ± 0.4 | +9.8 ± 2.3 | +4.3 ± 1.9 | +7.6 ± 2.2 |
 | MixedFleetTight-v1 | 42.2 ± 3.7 | 75.5 ± 3.7 | 84.8 ± 2.4 | 93.5 ± 1.5 | +33.3 ± 4.5 | +9.3 ± 2.7 | +18.0 ± 3.0 |
 | MixedFleetTightPeak-v1 | 18.6 ± 5.0 | 49.7 ± 8.3 | 53.7 ± 7.8 | 85.6 ± 2.5 | +31.1 ± 7.7 | +4.0 ± 6.1 | +35.9 ± 6.7 |
+| MixedFleetTight30s-v1 (hard) | 10.5 ± 1.6 | 28.8 ± 2.2 | 36.7 ± 2.1 | 45.9 ± 1.7 | +18.3 ± 2.4 | +7.9 ± 2.3 | +17.1 ± 1.8 |
 
 - **Good and bad dispatching are separated.** The busy-aware `auction` beats
   masked-random by 9.8–33.3 points (p < 0.001 in every scenario).
@@ -31,6 +35,13 @@ per-seed differences in points (mean ± 95% CI):
   not, beats it by 4.3 and 9.3 points on MixedFleetUrgent and MixedFleetTight;
   on MixedFleetTightPeak its +4.0 ± 6.1 is not significant. Neither rollout is
   the optimum ([`headroom.md`](headroom.md#limitations)).
+- **The hard band.** On MixedFleetTight30s-v1 `auction` beats masked-random
+  by 18.3 points and the causal rollout beats `auction` by 7.9 ± 2.3
+  (p < 0.001). Its dynamics are those of MixedFleetTight-v1 with every order
+  due in 30 s instead of 1 min: the heuristics and masked-random produce the
+  same trajectories in both and only their scores differ
+  ([details](headroom.md#a-hard-band-stage-3)). Masked-random, at 10.5%, is
+  close to the 10% collapse floor of the selection rule.
 - **A short PPO run lands between random and the heuristics.** MaskablePPO,
   50,000 steps, 3 training seeds: 59.5 ± 3.9 on MixedFleetTight and
   34.7 ± 7.0 on MixedFleetTightPeak, above masked-random and below `auction`
@@ -38,8 +49,8 @@ per-seed differences in points (mean ± 95% CI):
 
 ### Method
 
-- **Environments.** `Waremax/MixedFleetUrgent-v1`, `MixedFleetTight-v1` and
-  `MixedFleetTightPeak-v1` with their registered parameters
+- **Environments.** `Waremax/MixedFleetUrgent-v1`, `MixedFleetTight-v1`,
+  `MixedFleetTightPeak-v1` and `MixedFleetTight30s-v1` with their registered parameters
   ([`scenarios.py`](../crates/waremax-gym/python/waremax_gym/scenarios.py)):
   40 robots alternating between 0.5 and 2.0 m/s on the `peak_hours` grid, a
   12-minute shift, no warm-up, and `auction`/`workload_balanced` that also
@@ -54,14 +65,21 @@ per-seed differences in points (mean ± 95% CI):
 - **Seeds and statistics.** Seeds 1000–1029 for every policy, disjoint from the
   selection seeds (2000–2009). Mean ± 95% CI, Student t with n − 1 degrees of
   freedom. Comparisons are paired by seed, with a two-sided paired t-test.
-- **Code version.** Commit `923a17e` (recorded in the generated file).
+- **Code version.** Commit `923a17e` (recorded in the generated file);
+  MixedFleetTight30s-v1: commit `c92cbe7`.
 - **Raw data.** One row per (scenario, policy, seed), including decisions and
   wall time: [`baselines_v1.csv`](../crates/waremax-gym/python/results/baselines_v1.csv).
   Generated summary: [`baselines_v1.md`](../crates/waremax-gym/python/results/baselines_v1.md).
+  MixedFleetTight30s-v1:
+  [`baselines_v1_hard.csv`](../crates/waremax-gym/python/results/baselines_v1_hard.csv),
+  [`baselines_v1_hard.md`](../crates/waremax-gym/python/results/baselines_v1_hard.md).
 
 ```bash
 pip install ./crates/waremax-gym
-python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 16
+python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 16 \
+    --scenarios MixedFleetUrgent MixedFleetTight MixedFleetTightPeak
+python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 8 \
+    --scenarios MixedFleetTight30s --out-name baselines_v1_hard
 ```
 
 Results do not depend on `--jobs`. The rollout rows dominate the run time
@@ -110,6 +128,22 @@ W/T/L = seeds where the policy is above / equal to / below masked-random.
 | rollout (oracle) `rollout:auction:0:300:8` | 85.6 ± 2.5 | 88.2 ± 2.0 | 56.8 ± 8.9 | 667.8 ± 17.6 | +66.9 ± 4.3 | < 0.001 | 30/0/0 |
 | rollout (causal) `rollout:auction:4:300:8` | 53.7 ± 7.8 | 59.3 ± 6.2 | 114.3 ± 29.8 | 591.5 ± 35.4 | +35.1 ± 5.9 | < 0.001 | 30/0/0 |
 
+#### Waremax/MixedFleetTight30s-v1
+
+| policy | service level % | on-time % (completed) | p95 lateness (s) | throughput (orders/h) | Δ service level vs random | p | W/T/L |
+|---|---|---|---|---|---|---|---|
+| random_masked | 10.5 ± 1.6 | 11.5 ± 1.7 | 103.8 ± 12.3 | 477.3 ± 15.8 | – | – | – |
+| nearest_robot | 24.4 ± 2.3 | 26.1 ± 2.3 | 74.4 ± 6.2 | 495.3 ± 14.7 | +13.9 ± 1.9 | < 0.001 | 30/0/0 |
+| least_busy | 0.7 ± 0.7 | 1.1 ± 0.9 | 309.8 ± 30.5 | 277.8 ± 23.3 | -9.8 ± 1.4 | < 0.001 | 0/0/30 |
+| round_robin | 11.0 ± 1.7 | 11.9 ± 1.8 | 101.9 ± 13.4 | 482.7 ± 13.7 | +0.5 ± 1.7 | 0.566 | 15/1/14 |
+| auction | 28.8 ± 2.2 | 30.7 ± 2.1 | 70.1 ± 13.5 | 499.7 ± 17.0 | +18.3 ± 2.4 | < 0.001 | 30/0/0 |
+| workload_balanced | 14.7 ± 1.8 | 19.2 ± 1.9 | 82.8 ± 11.0 | 407.2 ± 37.9 | +4.2 ± 2.2 | < 0.001 | 25/0/5 |
+| rollout (oracle) `rollout:auction:0:300:8` | 45.9 ± 1.7 | 48.5 ± 1.7 | 60.3 ± 6.3 | 509.5 ± 15.9 | +35.4 ± 1.8 | < 0.001 | 30/0/0 |
+| rollout (causal) `rollout:auction:4:300:8` | 36.7 ± 2.1 | 37.7 ± 2.1 | 68.8 ± 6.6 | 511.3 ± 16.5 | +26.2 ± 1.9 | < 0.001 | 30/0/0 |
+
+The throughput column of the heuristic and masked-random rows equals
+MixedFleetTight-v1's: same dynamics and order stream, different due time.
+
 ### Cost of the rollout policies
 
 Mean per episode over the 30 seeds. A rolled-out decision is one with more than
@@ -124,6 +158,8 @@ average 40–70), so read the times as upper bounds.
 | Waremax/MixedFleetTight-v1 | causal `rollout:auction:4:300:8` | 487 | 455 | 163.3 | 359 |
 | Waremax/MixedFleetTightPeak-v1 | oracle `rollout:auction:0:300:8` | 1402 | 1207 | 180.6 | 150 |
 | Waremax/MixedFleetTightPeak-v1 | causal `rollout:auction:4:300:8` | 2926 | 850 | 690.9 | 813 |
+| Waremax/MixedFleetTight30s-v1 | oracle `rollout:auction:0:300:8` | 923 | 913 | 57.1 | 63 |
+| Waremax/MixedFleetTight30s-v1 | causal `rollout:auction:4:300:8` | 508 | 452 | 66.9 | 148 |
 
 For comparison, an `auction` episode takes 3–11 s
 ([`baselines_v1.csv`](../crates/waremax-gym/python/results/baselines_v1.csv),

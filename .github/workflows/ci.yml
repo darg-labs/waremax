@@ -73,7 +73,7 @@ jobs:
           . .venv/bin/activate
           python examples/python/quickstart.py
           PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/smoke_test.py
-          PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/benchmark.py --seeds 2 --out-dir /tmp/bench
+          PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/benchmark.py --seeds 2 --jobs 4 --out-dir /tmp/bench
 
   llm-integrations:
     name: LLM-agent integrations (OpenEnv, TRL contract)

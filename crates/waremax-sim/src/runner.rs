@@ -84,12 +84,17 @@ impl SimulationRunner {
         let duration = self.kernel.now() - self.warmup_time;
         let duration_s = duration.as_seconds().max(0.0);
 
+        // Floating-point sums below run in id order: summing in HashMap order
+        // made the last bits of these aggregates vary from run to run.
+        let mut robots: Vec<_> = self.world.robots.values().collect();
+        robots.sort_by_key(|r| r.id.0);
+        let mut stations: Vec<_> = self.world.stations.values().collect();
+        stations.sort_by_key(|s| s.id.0);
+
         // Calculate robot utilization
         let total_robot_time = duration_s * self.world.robots.len() as f64;
-        let total_active_time: f64 = self
-            .world
-            .robots
-            .values()
+        let total_active_time: f64 = robots
+            .iter()
             .map(|r| r.total_move_time.as_seconds() + r.total_service_time.as_seconds())
             .sum();
         let robot_utilization = if total_robot_time > 0.0 {
@@ -99,16 +104,12 @@ impl SimulationRunner {
         };
 
         // Calculate station utilization
-        let total_station_capacity: f64 = self
-            .world
-            .stations
-            .values()
+        let total_station_capacity: f64 = stations
+            .iter()
             .map(|s| s.concurrency as f64 * duration_s)
             .sum();
-        let total_station_busy: f64 = self
-            .world
-            .stations
-            .values()
+        let total_station_busy: f64 = stations
+            .iter()
             .map(|s| s.total_service_time.as_seconds())
             .sum();
         let station_utilization = if total_station_capacity > 0.0 {
@@ -157,18 +158,10 @@ impl SimulationRunner {
         }
 
         // v1: Add battery metrics
-        let total_charging_events: u32 =
-            self.world.robots.values().map(|r| r.charging_events).sum();
-        let total_energy_consumed: f64 = self
-            .world
-            .robots
-            .values()
-            .map(|r| r.total_energy_consumed_wh)
-            .sum();
-        let total_charging_time: f64 = self
-            .world
-            .robots
-            .values()
+        let total_charging_events: u32 = robots.iter().map(|r| r.charging_events).sum();
+        let total_energy_consumed: f64 = robots.iter().map(|r| r.total_energy_consumed_wh).sum();
+        let total_charging_time: f64 = robots
+            .iter()
             .map(|r| r.total_charging_time.as_seconds())
             .sum();
 

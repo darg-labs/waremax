@@ -478,8 +478,9 @@ def main():
     if args.csv.exists():
         done = {(r["agent"], r["scenario"], int(r["seed"])) for r in csv.DictReader(open(args.csv))}
     log_path = args.csv.with_suffix(".jsonl")
-    for sc in args.scenarios:
-        for seed in parse_seeds(args.seeds):
+    # Seed-major order: an interrupted run still covers every scenario.
+    for seed in parse_seeds(args.seeds):
+        for sc in args.scenarios:
             if (label, sc, seed) in done:
                 continue
             if args.agent == "llm":

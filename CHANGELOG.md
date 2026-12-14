@@ -8,6 +8,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `-v1` Gymnasium IDs: scenarios selected for dispatching headroom by an
+  auditable sweep (`headroom_sweep.py`, `results/headroom_sweep_v1.{csv,md}`),
+  with the v1 observation layout (robot speed, estimated travel time, a finer
+  due-time feature) and busy-aware `auction` / `workload_balanced`. The `-v0`
+  IDs and their trajectories are unchanged. See `docs/headroom.md`.
+- Simulator snapshots: `SimulationRunner::try_clone`, `step`, `run_until`, and
+  `clone_box` on the policy and distribution traits. `RlEnv` / `WaremaxAllocEnv`
+  gain `snapshot`, `restore`, `fork` and `rollout` (opt-in, `snapshots=True`);
+  restoring reproduces the original continuation bit-for-bit.
+- `waremax_gym.RolloutPolicy`: one-step rollout over a base heuristic on the
+  true future (oracle) or on resampled futures, used as a search-based reference
+  in the v1 baselines.
+- Scenario levers: per-robot speeds (`robot_speeds`), a fraction of urgent orders
+  with their own due time (`urgent_fraction`, `urgent_due_minutes`), the task
+  priority policy (`priority_policy`) and `consider_busy_robots`, which lets
+  `auction` and `workload_balanced` weigh robots that are still busy (if one
+  wins, the task waits for it instead of going to a worse idle robot).
+- `benchmark.py --version 1`: every heuristic, masked-random and the rollout
+  references on the v1 scenarios, with paired t-tests against masked-random
+  (`results/baselines_v1.{csv,md}`); `train_ppo_v1.py` for short MaskablePPO
+  runs on the v1 IDs (`results/ppo_v1.{csv,md}`). On the v1 scenarios busy-aware
+  `auction` beats masked-random by 9.8–33.3 service-level points and the oracle
+  rollout beats `auction` by 7.6–35.9; see `docs/baselines.md`.
+- `docs/headroom.md`: why v0 does not separate dispatchers, how the v1 scenarios
+  were selected, and what the rollout reference does and does not show.
 - Versioned Gymnasium IDs `Waremax/<Scenario>-v0` for a smoke-test scenario and the
   four benchmark scenarios (StandardModerate, StandardTight, PeakTight, Congested),
   registered on `import waremax_gym`.
@@ -41,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remains as an import shim.
 
 ### Fixed
+- The simulation report summed per-robot and per-station values in hash-map
+  order, so the last bits of aggregates such as `robot_utilization` could differ
+  between runs of the same seed. They are now summed in id order. Trajectories
+  were not affected.
 - Several `HashMap`-iteration-order dependencies in the simulator that made seeded
   runs irreproducible (inventory placement, heuristic tie-breaking).
 - Licence notices: MIT only, held by the Skelf Labs contributors.

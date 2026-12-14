@@ -46,24 +46,41 @@ consecutive decisions varies.
 | `Waremax/StandardTight-v0` | `standard` | 15 min | 2 min | none | benchmark |
 | `Waremax/PeakTight-v0` | `peak_hours` (15x15 grid, 20 robots) | 12 min | 2 min | none | benchmark |
 | `Waremax/Congested-v0` | `standard` | 15 min | 4 min | 12 robots, 5 orders/min, node capacity 1, edge capacity 2 | benchmark |
+| `Waremax/MixedFleetUrgent-v1` | `peak_hours` | 12 min | 4 min; 30% urgent at 1 min | v1 common (below), 9 orders/min, `urgent_fraction=0.3`, `priority_policy="due_time"` | benchmark (v1) |
+| `Waremax/MixedFleetTight-v1` | `peak_hours` | 12 min | 1 min | v1 common, 9 orders/min | benchmark (v1) |
+| `Waremax/MixedFleetTightPeak-v1` | `peak_hours` | 12 min | 1 min | v1 common, 12 orders/min | benchmark (v1) |
 
-All scenarios use zero warm-up. The four benchmark scenarios are the ones behind
+**v1 common settings:** 40 robots alternating between 0.5 and 2.0 m/s
+(`robot_speeds=[0.5, 2.0]`), `consider_busy_robots=True` (so `auction` and
+`workload_balanced` also weigh busy robots), and `observation_version=1`
+([v1 layout](#observation-space)). The v1 scenarios were selected by a
+pre-registered rule from a sweep of 40 candidates
+([`headroom.md`](headroom.md)); their measured baselines are in
+[`baselines.md`](baselines.md#v1-baselines). For new work, report the v1
+scenarios.
+
+All scenarios use zero warm-up. The four v0 benchmark scenarios are the ones behind
 the committed experiment grid in `crates/waremax-gym/python/results/` (named
 `standard_mod`, `standard_tight`, `peak_tight` and `congested` there).
 [`docs/baselines.md`](baselines.md) gives measured heuristic and random-policy
 performance for each; use those numbers rather than the names to judge
-difficulty. In short, heuristics are close to saturated on StandardModerate,
-leave a few points of headroom on StandardTight and PeakTight, and leave a lot on
-Congested.
+difficulty. In short, on v0 masked-random is statistically indistinguishable
+from the best heuristic in all four scenarios, so they separate bad dispatching
+from reasonable dispatching but not reasonable from good. On v1 the best
+heuristic is 10–33 points above masked-random, at 91%, 76% and 50% service
+level.
 
 The registered IDs use `reward_mode="routed"`. Every constructor argument of
 `WaremaxAllocEnv` can be overridden through `gym.make`, e.g.
 `gym.make("Waremax/StandardTight-v0", reward_mode="dense")`, but a run with
 overrides is no longer the registered benchmark and should be reported as such.
 
-**Versioning.** The `-v0` suffix is bumped whenever a change would alter
+**Versioning.** The version suffix is bumped whenever a change would alter
 trajectories for a fixed seed and action sequence: scenario parameters,
-observation or reward definitions, or simulator dynamics.
+observation or reward definitions, or simulator dynamics. The `-v1` IDs are new
+scenarios with a new observation layout, not a replacement: every `-v0` ID keeps
+its parameters, observation and trajectories, and tests check that the new
+simulator options default to the v0 behaviour.
 
 ## Decision points
 

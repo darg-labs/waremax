@@ -1,13 +1,182 @@
 # Baselines
 
-Reference results for the `Waremax/*-v0` environments: every built-in
-heuristic dispatcher and a masked-random policy, measured for this release,
-plus the PPO results already committed to the repository, with their provenance.
+Reference results for the Waremax environments. The `-v1` scenarios are the
+current benchmark; the `-v0` results are kept below for comparison and for
+work that already reports them.
 Every number on this page comes from a file in
 [`crates/waremax-gym/python/results/`](../crates/waremax-gym/python/results).
 The metric definitions are in [`environment.md`](environment.md#evaluation-kpis).
+Why v1 exists, how its scenarios were chosen and what the rollout reference
+is are in [`headroom.md`](headroom.md).
 
-## Summary
+## v1 baselines
+
+### Summary
+
+Service level (%), mean ± 95% CI over 30 seeds (1000–1029). Gaps are paired
+per-seed differences in points (mean ± 95% CI):
+
+| scenario | masked-random | best heuristic (auction) | rollout, causal | rollout, oracle | best heuristic − random | causal − best heuristic | oracle − best heuristic |
+|---|---|---|---|---|---|---|---|
+| MixedFleetUrgent-v1 | 81.5 ± 2.7 | 91.3 ± 2.5 | 95.5 ± 1.4 | 98.9 ± 0.4 | +9.8 ± 2.3 | +4.3 ± 1.9 | +7.6 ± 2.2 |
+| MixedFleetTight-v1 | 42.2 ± 3.7 | 75.5 ± 3.7 | 84.8 ± 2.4 | 93.5 ± 1.5 | +33.3 ± 4.5 | +9.3 ± 2.7 | +18.0 ± 3.0 |
+| MixedFleetTightPeak-v1 | 18.6 ± 5.0 | 49.7 ± 8.3 | 53.7 ± 7.8 | 85.6 ± 2.5 | +31.1 ± 7.7 | +4.0 ± 6.1 | +35.9 ± 6.7 |
+
+- **Good and bad dispatching are separated.** The busy-aware `auction` beats
+  masked-random by 9.8–33.3 points (p < 0.001 in every scenario).
+  `least_busy` is 16–38 points *below* masked-random, and `round_robin` is level
+  with it.
+- **There is room above the best heuristic.** The oracle rollout, which knows
+  the future, beats `auction` by 7.6–35.9 points. The causal rollout, which does
+  not, beats it by 4.3 and 9.3 points on MixedFleetUrgent and MixedFleetTight;
+  on MixedFleetTightPeak its +4.0 ± 6.1 is not significant. Neither rollout is
+  the optimum ([`headroom.md`](headroom.md#limitations)).
+- **A short PPO run lands between random and the heuristics.** MaskablePPO,
+  50,000 steps, 3 training seeds: 59.5 ± 3.9 on MixedFleetTight and
+  34.7 ± 7.0 on MixedFleetTightPeak, above masked-random and below `auction`
+  in both ([PPO on v1](#ppo-on-v1)).
+
+### Method
+
+- **Environments.** `Waremax/MixedFleetUrgent-v1`, `MixedFleetTight-v1` and
+  `MixedFleetTightPeak-v1` with their registered parameters
+  ([`scenarios.py`](../crates/waremax-gym/python/waremax_gym/scenarios.py)):
+  40 robots alternating between 0.5 and 2.0 m/s on the `peak_hours` grid, a
+  12-minute shift, no warm-up, and `auction`/`workload_balanced` that also
+  consider busy robots.
+- **Policies.**
+  - The five built-in heuristics, through `step_heuristic`.
+  - `random_masked`: uniform over the valid actions, `numpy.random.default_rng(seed)`.
+  - Two `RolloutPolicy` references over `auction`
+    ([`environment.md`](environment.md#snapshots-and-rollout)):
+    oracle `rollout:auction:0:300:8` (the true future; clairvoyant) and causal
+    `rollout:auction:4:300:8` (4 resampled futures).
+- **Seeds and statistics.** Seeds 1000–1029 for every policy, disjoint from the
+  selection seeds (2000–2009). Mean ± 95% CI, Student t with n − 1 degrees of
+  freedom. Comparisons are paired by seed, with a two-sided paired t-test.
+- **Code version.** Commit `923a17e` (recorded in the generated file).
+- **Raw data.** One row per (scenario, policy, seed), including decisions and
+  wall time: [`baselines_v1.csv`](../crates/waremax-gym/python/results/baselines_v1.csv).
+  Generated summary: [`baselines_v1.md`](../crates/waremax-gym/python/results/baselines_v1.md).
+
+```bash
+pip install ./crates/waremax-gym
+python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 16
+```
+
+Results do not depend on `--jobs`. The rollout rows dominate the run time
+(see [Cost](#cost-of-the-rollout-policies)).
+
+### Results
+
+W/T/L = seeds where the policy is above / equal to / below masked-random.
+
+#### Waremax/MixedFleetUrgent-v1
+
+| policy | service level % | on-time % (completed) | p95 lateness (s) | throughput (orders/h) | Δ service level vs random | p | W/T/L |
+|---|---|---|---|---|---|---|---|
+| random_masked | 81.5 ± 2.7 | 84.3 ± 2.0 | 73.2 ± 11.1 | 471.7 ± 18.1 | – | – | – |
+| nearest_robot | 88.6 ± 1.7 | 92.7 ± 1.1 | 56.2 ± 15.7 | 485.2 ± 20.2 | +7.1 ± 2.2 | < 0.001 | 27/0/3 |
+| least_busy | 65.7 ± 5.5 | 76.8 ± 5.4 | 90.6 ± 16.3 | 396.8 ± 16.8 | -15.8 ± 3.9 | < 0.001 | 1/0/29 |
+| round_robin | 81.8 ± 3.2 | 84.7 ± 2.2 | 77.0 ± 14.1 | 471.0 ± 17.7 | +0.3 ± 1.7 | 0.748 | 17/1/12 |
+| auction | 91.3 ± 2.5 | 95.2 ± 1.4 | 36.9 ± 10.6 | 482.2 ± 22.5 | +9.8 ± 2.3 | < 0.001 | 28/0/2 |
+| workload_balanced | 81.1 ± 6.9 | 91.0 ± 2.7 | 52.6 ± 17.0 | 402.7 ± 38.7 | -0.4 ± 6.7 | 0.896 | 22/0/8 |
+| rollout (oracle) `rollout:auction:0:300:8` | 98.9 ± 0.4 | 99.1 ± 0.4 | 15.6 ± 7.3 | 505.5 ± 21.1 | +17.3 ± 2.4 | < 0.001 | 30/0/0 |
+| rollout (causal) `rollout:auction:4:300:8` | 95.5 ± 1.4 | 96.1 ± 1.1 | 38.7 ± 13.2 | 503.0 ± 20.7 | +14.0 ± 2.0 | < 0.001 | 30/0/0 |
+
+#### Waremax/MixedFleetTight-v1
+
+| policy | service level % | on-time % (completed) | p95 lateness (s) | throughput (orders/h) | Δ service level vs random | p | W/T/L |
+|---|---|---|---|---|---|---|---|
+| random_masked | 42.2 ± 3.7 | 44.8 ± 3.6 | 82.5 ± 13.4 | 477.3 ± 15.8 | – | – | – |
+| nearest_robot | 69.8 ± 3.0 | 73.4 ± 2.6 | 66.6 ± 9.9 | 495.3 ± 14.7 | +27.6 ± 3.7 | < 0.001 | 30/0/0 |
+| least_busy | 4.3 ± 2.4 | 6.3 ± 3.2 | 281.3 ± 29.9 | 277.8 ± 23.3 | -37.9 ± 3.5 | < 0.001 | 0/0/30 |
+| round_robin | 43.5 ± 4.0 | 45.8 ± 3.7 | 81.8 ± 13.3 | 482.7 ± 13.7 | +1.3 ± 3.7 | 0.472 | 14/0/16 |
+| auction | 75.5 ± 3.7 | 79.1 ± 3.5 | 61.5 ± 15.6 | 499.7 ± 17.0 | +33.3 ± 4.5 | < 0.001 | 30/0/0 |
+| workload_balanced | 52.6 ± 5.4 | 66.7 ± 3.4 | 70.5 ± 15.7 | 407.2 ± 37.9 | +10.4 ± 6.3 | 0.002 | 23/0/7 |
+| rollout (oracle) `rollout:auction:0:300:8` | 93.5 ± 1.5 | 94.7 ± 1.2 | 32.2 ± 7.5 | 517.8 ± 16.5 | +51.3 ± 3.4 | < 0.001 | 30/0/0 |
+| rollout (causal) `rollout:auction:4:300:8` | 84.8 ± 2.4 | 85.2 ± 2.3 | 50.3 ± 7.7 | 516.8 ± 16.3 | +42.6 ± 3.5 | < 0.001 | 30/0/0 |
+
+#### Waremax/MixedFleetTightPeak-v1
+
+| policy | service level % | on-time % (completed) | p95 lateness (s) | throughput (orders/h) | Δ service level vs random | p | W/T/L |
+|---|---|---|---|---|---|---|---|
+| random_masked | 18.6 ± 5.0 | 24.6 ± 5.3 | 176.4 ± 34.6 | 444.2 ± 42.1 | – | – | – |
+| nearest_robot | 36.8 ± 7.8 | 48.4 ± 6.5 | 139.1 ± 24.7 | 483.3 ± 46.7 | +18.2 ± 6.1 | < 0.001 | 27/0/3 |
+| least_busy | 2.1 ± 1.9 | 3.9 ± 2.3 | 366.1 ± 28.7 | 255.0 ± 24.8 | -16.5 ± 5.1 | < 0.001 | 1/0/29 |
+| round_robin | 20.4 ± 5.7 | 27.4 ± 6.0 | 170.8 ± 36.5 | 440.3 ± 39.8 | +1.8 ± 4.9 | 0.464 | 14/0/16 |
+| auction | 49.7 ± 8.3 | 59.6 ± 7.2 | 125.4 ± 30.0 | 534.2 ± 43.2 | +31.1 ± 7.7 | < 0.001 | 28/0/2 |
+| workload_balanced | 35.0 ± 5.9 | 51.0 ± 6.4 | 121.6 ± 28.1 | 449.3 ± 48.3 | +16.4 ± 6.4 | < 0.001 | 26/0/4 |
+| rollout (oracle) `rollout:auction:0:300:8` | 85.6 ± 2.5 | 88.2 ± 2.0 | 56.8 ± 8.9 | 667.8 ± 17.6 | +66.9 ± 4.3 | < 0.001 | 30/0/0 |
+| rollout (causal) `rollout:auction:4:300:8` | 53.7 ± 7.8 | 59.3 ± 6.2 | 114.3 ± 29.8 | 591.5 ± 35.4 | +35.1 ± 5.9 | < 0.001 | 30/0/0 |
+
+### Cost of the rollout policies
+
+Mean per episode over the 30 seeds. A rolled-out decision is one with more than
+one valid action. The machine was shared with other jobs (24 cores, load
+average 40–70), so read the times as upper bounds.
+
+| scenario | policy | decisions | rolled-out decisions | wall s / episode | ms / rolled-out decision |
+|---|---|---|---|---|---|
+| Waremax/MixedFleetUrgent-v1 | oracle `rollout:auction:0:300:8` | 947 | 927 | 90.3 | 97 |
+| Waremax/MixedFleetUrgent-v1 | causal `rollout:auction:4:300:8` | 540 | 456 | 164.2 | 360 |
+| Waremax/MixedFleetTight-v1 | oracle `rollout:auction:0:300:8` | 915 | 903 | 87.2 | 97 |
+| Waremax/MixedFleetTight-v1 | causal `rollout:auction:4:300:8` | 487 | 455 | 163.3 | 359 |
+| Waremax/MixedFleetTightPeak-v1 | oracle `rollout:auction:0:300:8` | 1402 | 1207 | 180.6 | 150 |
+| Waremax/MixedFleetTightPeak-v1 | causal `rollout:auction:4:300:8` | 2926 | 850 | 690.9 | 813 |
+
+For comparison, an `auction` episode takes 3–11 s
+([`baselines_v1.csv`](../crates/waremax-gym/python/results/baselines_v1.csv),
+`wall_s`). Rollout is an offline reference, not a practical dispatcher.
+
+### PPO on v1
+
+MaskablePPO with the candidate-scoring policy, the v1 observation and the
+registered `routed` reward; 50,000 timesteps, `n_steps=512`, `batch_size=128`,
+hidden width 128; training seeds 0, 1, 2; each model evaluated
+deterministically on seeds 1000–1029 and compared, paired by seed, with the
+masked-random and best-heuristic rows above
+([`train_ppo_v1.py`](../crates/waremax-gym/python/train_ppo_v1.py); raw rows in
+[`ppo_v1.csv`](../crates/waremax-gym/python/results/ppo_v1.csv), summary in
+[`ppo_v1.md`](../crates/waremax-gym/python/results/ppo_v1.md)).
+MixedFleetUrgent-v1 was not trained.
+
+| scenario | policy | service level % | Δ vs masked-random | p | Δ vs best heuristic | p |
+|---|---|---|---|---|---|---|
+| MixedFleetTight | PPO train seed 0 | 40.1 ± 7.1 | -2.1 ± 5.9 | 0.472 | -35.4 ± 6.0 | < 0.001 |
+| MixedFleetTight | PPO train seed 1 | 71.6 ± 3.1 | +29.4 ± 3.9 | < 0.001 | -3.9 ± 2.8 | 0.009 |
+| MixedFleetTight | PPO train seed 2 | 66.9 ± 4.3 | +24.7 ± 4.5 | < 0.001 | -8.6 ± 3.6 | < 0.001 |
+| MixedFleetTight | PPO, mean of training seeds | 59.5 ± 3.9 | +17.3 ± 3.6 | < 0.001 | -15.9 ± 2.8 | < 0.001 |
+| MixedFleetTight | best heuristic (auction) | 75.5 ± 3.7 | +33.3 ± 4.5 | < 0.001 | – | – |
+| MixedFleetTight | masked-random | 42.2 ± 3.7 | – | – | -33.3 ± 4.5 | < 0.001 |
+| MixedFleetTightPeak | PPO train seed 0 | 32.8 ± 7.8 | +14.2 ± 6.4 | < 0.001 | -16.9 ± 6.4 | < 0.001 |
+| MixedFleetTightPeak | PPO train seed 1 | 33.9 ± 7.6 | +15.3 ± 6.7 | < 0.001 | -15.7 ± 6.3 | < 0.001 |
+| MixedFleetTightPeak | PPO train seed 2 | 37.5 ± 7.5 | +18.9 ± 6.5 | < 0.001 | -12.1 ± 5.3 | < 0.001 |
+| MixedFleetTightPeak | PPO, mean of training seeds | 34.7 ± 7.0 | +16.1 ± 5.8 | < 0.001 | -14.9 ± 5.2 | < 0.001 |
+| MixedFleetTightPeak | best heuristic (auction) | 49.7 ± 8.3 | +31.1 ± 7.7 | < 0.001 | – | – |
+| MixedFleetTightPeak | masked-random | 18.6 ± 5.0 | – | – | -31.1 ± 7.7 | < 0.001 |
+
+- Five of the six runs beat masked-random (p < 0.001); training seed 0 on
+  MixedFleetTight did not (−2.1 ± 5.9).
+- All six are below `auction` (p ≤ 0.009); the closest is training seed 1 on
+  MixedFleetTight, 3.9 ± 2.8 points below.
+- The budget is short and untuned. These rows show where a briefly trained
+  agent lands on v1, not what RL can reach.
+
+```bash
+python crates/waremax-gym/python/train_ppo_v1.py --scenarios MixedFleetTight MixedFleetTightPeak \
+    --timesteps 50000 --train-seeds 0 1 2 --jobs 6
+python crates/waremax-gym/python/train_ppo_v1.py --summarize
+```
+
+## v0 baselines
+
+Results for the `Waremax/*-v0` environments. Their IDs, parameters and
+trajectories are unchanged by v1. On these scenarios masked-random is
+indistinguishable from the best heuristic, which is why v1 was added
+([`headroom.md`](headroom.md#the-v0-finding-masked-random-matches-the-best-heuristic)).
+
+### Summary (v0)
 
 Service level (%), mean ± 95% CI over 30 seeds (1000–1029):
 
@@ -37,11 +206,11 @@ Service level (%), mean ± 95% CI over 30 seeds (1000–1029):
 
 The scenarios therefore test whether a learner avoids *harmful* dispatching
 (least-busy, or a badly trained policy) more than whether it finds a better one.
-Scenarios with more dispatching leverage are open work.
+The [v1 scenarios](#v1-baselines) were built to have more dispatching leverage.
 
-## Heuristic and masked-random baselines (measured for this release)
+### Heuristic and masked-random baselines (v0)
 
-### Method
+#### Method
 
 - **Environments.** The four benchmark IDs `Waremax/StandardModerate-v0`,
   `StandardTight-v0`, `PeakTight-v0` and `Congested-v0`, with their registered
@@ -82,9 +251,9 @@ python crates/waremax-gym/python/benchmark.py --seeds 30 --jobs 8 --check-commit
 No wall-clock or throughput numbers are reported: the machine that produced
 these results was shared and heavily loaded, so timings would not be meaningful.
 
-### Results
+#### Results
 
-#### Waremax/StandardModerate-v0
+##### Waremax/StandardModerate-v0
 
 | policy | on-time % (completed) | service level % | p95 lateness (s) | throughput (orders/h) | return (routed) |
 |---|---|---|---|---|---|
@@ -95,7 +264,7 @@ these results was shared and heavily loaded, so timings would not be meaningful.
 | workload_balanced | 99.8 ± 0.4 | 99.7 ± 0.5 | 1.3 ± 2.6 | 65.3 ± 5.2 | 16.1 ± 1.3 |
 | random_masked | 100.0 ± 0.0 | 100.0 ± 0.0 | 0.0 ± 0.0 | 66.0 ± 5.3 | 16.3 ± 1.3 |
 
-#### Waremax/StandardTight-v0
+##### Waremax/StandardTight-v0
 
 | policy | on-time % (completed) | service level % | p95 lateness (s) | throughput (orders/h) | return (routed) |
 |---|---|---|---|---|---|
@@ -106,7 +275,7 @@ these results was shared and heavily loaded, so timings would not be meaningful.
 | workload_balanced | 97.4 ± 2.2 | 97.1 ± 2.2 | 6.7 ± 7.3 | 65.3 ± 5.2 | 15.2 ± 1.3 |
 | random_masked | 98.4 ± 1.1 | 98.4 ± 1.1 | 3.6 ± 3.3 | 66.0 ± 5.3 | 15.7 ± 1.2 |
 
-#### Waremax/PeakTight-v0
+##### Waremax/PeakTight-v0
 
 | policy | on-time % (completed) | service level % | p95 lateness (s) | throughput (orders/h) | return (routed) |
 |---|---|---|---|---|---|
@@ -117,7 +286,7 @@ these results was shared and heavily loaded, so timings would not be meaningful.
 | workload_balanced | 98.8 ± 1.0 | 96.8 ± 1.4 | 4.1 ± 3.8 | 195.2 ± 9.4 | 36.9 ± 2.1 |
 | random_masked | 100.0 ± 0.0 | 99.9 ± 0.1 | 0.0 ± 0.0 | 200.5 ± 9.5 | 39.6 ± 1.9 |
 
-#### Waremax/Congested-v0
+##### Waremax/Congested-v0
 
 | policy | on-time % (completed) | service level % | p95 lateness (s) | throughput (orders/h) | return (routed) |
 |---|---|---|---|---|---|
@@ -128,7 +297,7 @@ these results was shared and heavily loaded, so timings would not be meaningful.
 | workload_balanced | 70.1 ± 7.9 | 49.2 ± 10.1 | 197.6 ± 47.3 | 153.5 ± 17.6 | 9.9 ± 9.8 |
 | random_masked | 73.8 ± 8.5 | 54.3 ± 10.5 | 175.1 ± 51.5 | 160.1 ± 16.0 | 12.4 ± 10.3 |
 
-## PPO results (committed)
+### PPO results (committed)
 
 These results were **not** re-run for this release. They come from the
 experiment grid committed earlier:
@@ -189,7 +358,7 @@ On the same eval seeds (1000–1007), masked-random from `baselines_v0.csv` scor
 
 Committed tables (SLA on-time % = on-time % of completed orders; ± is the 95% CI):
 
-#### standard_tight
+##### standard_tight
 
 ```
 policy                       SLA on-time %    p95 lateness s    throughput/h
@@ -207,7 +376,7 @@ ppo/routed/mlp (n=3)            84.6+-11.2        37.4+-27.4       65.5+-1.2
 ppo/sparse/candidate (n=3)      88.0+-24.1        27.0+-48.9       65.3+-3.6
 ```
 
-#### standard_mod
+##### standard_mod
 
 ```
 policy                       SLA on-time %    p95 lateness s    throughput/h
@@ -222,7 +391,7 @@ ppo/routed/candidate (n=3)       98.2+-4.2         6.1+-14.6       64.2+-6.8
 ppo/sparse/candidate (n=3)       99.8+-0.8          0.6+-2.5       65.8+-0.7
 ```
 
-#### peak_tight
+##### peak_tight
 
 ```
 policy                       SLA on-time %    p95 lateness s    throughput/h
@@ -237,7 +406,7 @@ ppo/routed/candidate (n=3)       94.7+-5.9        16.2+-11.6      199.4+-8.6
 ppo/sparse/candidate (n=3)       94.7+-4.6        16.1+-16.2      199.0+-9.1
 ```
 
-#### congested
+##### congested
 
 ```
 policy                       SLA on-time %    p95 lateness s    throughput/h
@@ -252,7 +421,7 @@ ppo/dense/candidate (n=3)       48.3+-23.7       307.9+-98.9     119.2+-22.1
 ppo/routed/candidate (n=3)      58.5+-11.4       233.4+-58.9     139.7+-26.2
 ```
 
-## What the results support
+### What the v0 results support
 
 **Learned dispatchers match but do not beat strong heuristics here.**
 - No PPO configuration has a higher mean on-time rate than the best heuristic in
@@ -272,7 +441,8 @@ ppo/routed/candidate (n=3)      58.5+-11.4       233.4+-58.9     139.7+-26.2
 It is not a claim about RL for warehouse dispatching in general. Larger budgets,
 other architectures, richer control or scenarios with more dispatching leverage
 could change it. The masked-random result suggests the scenarios have little
-leverage to begin with.
+leverage to begin with. On v1, where they have more, the short PPO run above
+also stays below the best heuristic.
 
 **Controllability.** In Congested, attribution limited to the delay the decision
 controls scores 56.0% on-time against 51.6% for attribution that also charges
@@ -282,14 +452,15 @@ the 5% level.
 
 ## Known issues
 
-- **`auction` and `workload_balanced` equal `nearest_robot`.** Both policies only
-  consider *available* robots, which are idle with no current task, so their queue
-  and workload terms are always zero. Both then reduce to nearest-by-distance, with
-  the same tie-breaking. They are kept as named baselines because changing them
-  would change trajectories (a `-v1` bump).
+- **On v0, `auction` and `workload_balanced` equal `nearest_robot`.** In the v0
+  scenarios both policies only consider *available* robots, which are idle with
+  no current task, so their queue and workload terms are always zero. Both then
+  reduce to nearest-by-distance, with the same tie-breaking. The `-v1` scenarios
+  set `consider_busy_robots=True`, which lets both policies weigh busy robots;
+  v0 keeps the old behaviour so its trajectories do not change.
 - **On-time % vs service level.** On-time % ignores orders that never complete.
   In Congested, round-robin's on-time rate is 72.7% but its service level is
   54.3%. Prefer service level when comparing policies that may leave orders
   unserved.
-- **Small n for PPO.** Three training seeds give wide CIs. Treat the PPO rows as
-  indicative.
+- **Small n for PPO.** Three training seeds give wide CIs, on v0 and on v1.
+  Treat the PPO rows as indicative.

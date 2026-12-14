@@ -228,7 +228,8 @@ def _pm(m, ci):
     return f"{m:.1f} ± {ci:.1f}"
 
 
-def summarize_v1(rows: list[dict], seeds: list[int]) -> str:
+def summarize_v1(rows: list[dict], seeds: list[int],
+                 scenarios: tuple[str, ...] = BENCHMARK_SCENARIOS_V1) -> str:
     out = [
         f"Service level and other KPIs: mean ± 95% CI (Student t) over n = {len(seeds)} seeds "
         f"({seeds[0]}–{seeds[-1]}). Paired tests: per-seed difference in service level "
@@ -245,7 +246,7 @@ def summarize_v1(rows: list[dict], seeds: list[int]) -> str:
         "| oracle − best heuristic |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
-    for sc in BENCHMARK_SCENARIOS_V1:
+    for sc in scenarios:
         rnd = _sl(rows, sc, "random_masked")
         best = max(HEURISTICS, key=lambda h: statistics.fmean(_sl(rows, sc, h)))
         bh = _sl(rows, sc, best)
@@ -261,7 +262,7 @@ def summarize_v1(rows: list[dict], seeds: list[int]) -> str:
             f"| {_pm(*mean_ci_t(causal))} | {_pm(*mean_ci_t(oracle))} | {gap(bh, rnd)} "
             f"| {gap(causal, rnd)} | {gap(causal, bh)} | {gap(oracle, bh)} |"
         )
-    for sc in BENCHMARK_SCENARIOS_V1:
+    for sc in scenarios:
         out += [
             "",
             f"## {env_id(sc)}",
@@ -288,7 +289,7 @@ def summarize_v1(rows: list[dict], seeds: list[int]) -> str:
             "heavy load from other jobs, so read them as rough upper bounds.", "",
             "| scenario | policy | decisions | rollout decisions | wall s / episode "
             "| ms / rollout decision |", "|---|---|---|---|---|---|"]
-    for sc in BENCHMARK_SCENARIOS_V1:
+    for sc in scenarios:
         for kind, spec in ROLLOUT_POLICIES[sc].items():
             sel = [r for r in rows if r["scenario"] == sc and r["policy"] == spec]
             dec = statistics.fmean(int(r["decisions"]) for r in sel)
@@ -302,7 +303,8 @@ def summarize_v1(rows: list[dict], seeds: list[int]) -> str:
 
 
 def main_v1(args, seeds, only):
-    cells = [(sc, p) for sc in BENCHMARK_SCENARIOS_V1 for p in (only or policies_v1(sc))]
+    scenarios = tuple(args.scenarios or BENCHMARK_SCENARIOS_V1)
+    cells = [(sc, p) for sc in scenarios for p in (only or policies_v1(sc))]
     rows = []
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
         # One task per (cell, seed) so slow rollout cells spread over workers.
@@ -314,16 +316,16 @@ def main_v1(args, seeds, only):
     order = {(sc, p): i for i, (sc, p) in enumerate(cells)}
     rows.sort(key=lambda r: (order[r["scenario"], r["policy"]], int(r["seed"])))
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    csv_path = args.out_dir / "baselines_v1.csv"
+    csv_path = args.out_dir / f"{args.out_name}.csv"
     with open(csv_path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS_V1)
         w.writeheader()
         w.writerows(rows)
-    md_path = args.out_dir / "baselines_v1.md"
+    md_path = args.out_dir / f"{args.out_name}.md"
     if only:
         print(f"wrote {csv_path} (partial policy set: no summary)")
         return
-    summary = _meta() + summarize_v1(rows, seeds)
+    summary = _meta() + summarize_v1(rows, seeds, scenarios)
     md_path.write_text(summary)
     print(summary)
     print(f"wrote {csv_path} and {md_path}")
@@ -356,6 +358,10 @@ def main():
     ap.add_argument("--policies", help="v1 only: comma-separated policies to run instead of the "
                                        "full set, e.g. random_masked,rollout:nearest_robot:1:60:2 "
                                        "(writes the CSV but no summary)")
+    ap.add_argument("--scenarios", nargs="+", choices=list(BENCHMARK_SCENARIOS_V1),
+                    help="v1 only: benchmark these scenarios instead of all of them")
+    ap.add_argument("--out-name", default="baselines_v1",
+                    help="v1 only: output file stem in --out-dir (default baselines_v1)")
     args = ap.parse_args()
 
     seeds = list(range(args.first_seed, args.first_seed + args.seeds))

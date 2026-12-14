@@ -19,7 +19,7 @@ Getting started with Waremax involves four steps:
 
 Before installing Waremax, ensure you have:
 
-- **Rust 1.70+** - Waremax is built with Rust
+- **Rust 1.89+** - Waremax is built with Rust
 - **Cargo** - Rust's package manager (included with Rust)
 - **Git** - For cloning the repository
 

@@ -15,7 +15,8 @@ use pyo3::types::PyDict;
 
 use waremax_config::{DueTimeConfig, ScenarioConfig};
 use waremax_rl::{
-    ActionMsg, RewardConfig, RewardMode, RlEnv, StepInfo, MAX_ROBOTS, ROBOT_FEATS, TASK_FEATS,
+    ActionMsg, DecisionContext, Heuristic, RewardConfig, RewardMode, RlEnv, StepInfo,
+    MAX_OPEN_ORDERS, MAX_ROBOTS, ROBOT_FEATS, TASK_FEATS,
 };
 use waremax_testing::presets::ScenarioPreset;
 use waremax_testing::runner::run_simulation_from_config;
@@ -104,11 +105,15 @@ fn build_scenario(
 
 /// (robot_feats, action_mask, task_feats, reward, done, info) returned by `step`.
 type StepResult = (Vec<f32>, Vec<bool>, Vec<f32>, f32, bool, Py<PyDict>);
+/// (robot_feats, action_mask, task_feats, info) returned by `reset`.
+type ResetResult = (Vec<f32>, Vec<bool>, Vec<f32>, Py<PyDict>);
 
 /// A Gym-style environment over one waremax scenario (task-allocation control).
 #[pyclass]
 struct WaremaxEnv {
     env: RlEnv,
+    /// Raw context of the decision currently awaiting an action (None once done).
+    context: Option<DecisionContext>,
 }
 
 #[pymethods]
@@ -145,6 +150,12 @@ impl WaremaxEnv {
             smart_bins,
             inventory_skus,
         )?;
+        if scenario.robots.count as usize > MAX_ROBOTS {
+            return Err(PyValueError::new_err(format!(
+                "scenario has {} robots but the RL observation supports at most {MAX_ROBOTS}",
+                scenario.robots.count
+            )));
+        }
         let mode = match reward_mode.as_deref() {
             None => RewardMode::Dense,
             Some(s) => RewardMode::from_str(s)
@@ -156,6 +167,7 @@ impl WaremaxEnv {
         };
         Ok(Self {
             env: RlEnv::new(scenario, reward_cfg),
+            context: None,
         })
     }
 
@@ -172,26 +184,89 @@ impl WaremaxEnv {
         TASK_FEATS
     }
 
-    /// Begin an episode. Returns (robot_feats, action_mask, task_feats) for the
-    /// first decision; the Python wrapper turns these into the observation dict.
-    fn reset(&mut self, py: Python<'_>, seed: u64) -> (Vec<f32>, Vec<bool>, Vec<f32>) {
-        let obs = py.detach(|| self.env.reset(seed));
-        (obs.robot_feats, obs.action_mask, obs.task_feats)
+    /// Begin an episode. Returns (robot_feats, action_mask, task_feats, info)
+    /// for the first decision; the Python wrapper turns these into the
+    /// observation dict. `info["done"]` is true if the episode produced no
+    /// decisions at all.
+    fn reset(&mut self, py: Python<'_>, seed: u64) -> PyResult<ResetResult> {
+        let (obs, info) = py.detach(|| self.env.reset_with_info(seed));
+        let done = self.env.is_done();
+        self.context = (!done).then_some(obs.context);
+        let d = step_info_to_dict(py, &info)?;
+        d.bind(py).set_item("done", done)?;
+        Ok((obs.robot_feats, obs.action_mask, obs.task_feats, d))
     }
 
     /// Apply an action (index into the masked candidate list). Returns
-    /// (robot_feats, action_mask, task_feats, reward, done, info).
+    /// (robot_feats, action_mask, task_feats, reward, done, info). An index
+    /// that is not a valid candidate allocates no robot (the task stays pending).
     fn step(&mut self, py: Python<'_>, action: usize) -> PyResult<StepResult> {
-        let res = py.detach(|| self.env.step(ActionMsg::Choose(action)));
-        let info = step_info_to_dict(py, &res.info)?;
-        Ok((
-            res.obs.robot_feats,
-            res.obs.action_mask,
-            res.obs.task_feats,
-            res.reward,
-            res.done,
-            info,
-        ))
+        self.step_msg(py, ActionMsg::Choose(action))
+    }
+
+    /// Allocate no robot for the current task; it stays pending and is offered
+    /// again at the next dispatch round. Same return value as `step`.
+    fn step_noop(&mut self, py: Python<'_>) -> PyResult<StepResult> {
+        self.step_msg(py, ActionMsg::NoOp)
+    }
+
+    /// Let a built-in heuristic (`nearest_robot`, `least_busy`, `round_robin`,
+    /// `auction`, `workload_balanced`) make the current decision. Same return
+    /// value as `step`.
+    fn step_heuristic(&mut self, py: Python<'_>, name: &str) -> PyResult<StepResult> {
+        let h = Heuristic::from_name(name)
+            .ok_or_else(|| PyValueError::new_err(format!("unknown heuristic '{name}'")))?;
+        self.step_msg(py, ActionMsg::Heuristic(h))
+    }
+
+    /// Whether the current episode has ended.
+    #[getter]
+    fn done(&self) -> bool {
+        self.env.is_done()
+    }
+
+    /// Raw context of the decision awaiting an action, as a dict (None when no
+    /// decision is pending). Candidate `i` here is action index `i`.
+    fn context(&self, py: Python<'_>) -> PyResult<Option<Py<PyDict>>> {
+        let Some(c) = &self.context else {
+            return Ok(None);
+        };
+        let d = PyDict::new(py);
+        d.set_item("sim_time_s", c.sim_time_s)?;
+        d.set_item("task_id", c.task_id)?;
+        d.set_item("order_id", c.order_id)?;
+        d.set_item("due_s", c.due_s)?;
+        d.set_item("quantity", c.quantity)?;
+        d.set_item("pickup_node", c.pickup_node)?;
+        d.set_item("station", &c.station)?;
+        d.set_item("station_queue", c.station_queue)?;
+        d.set_item("pending_tasks", c.pending_tasks)?;
+        let cands = pyo3::types::PyList::empty(py);
+        for k in &c.candidates {
+            let cd = PyDict::new(py);
+            cd.set_item("robot_id", k.robot_id)?;
+            cd.set_item("node", k.node)?;
+            cd.set_item("distance_m", k.distance_m)?;
+            cd.set_item("est_travel_s", k.est_travel_s)?;
+            cd.set_item("queue_len", k.queue_len)?;
+            cd.set_item("battery_soc", k.battery_soc)?;
+            cd.set_item("tasks_completed", k.tasks_completed)?;
+            cands.append(cd)?;
+        }
+        d.set_item("candidates", cands)?;
+        let orders = pyo3::types::PyList::empty(py);
+        for o in &c.open_orders {
+            let od = PyDict::new(py);
+            od.set_item("order_id", o.order_id)?;
+            od.set_item("arrival_s", o.arrival_s)?;
+            od.set_item("due_s", o.due_s)?;
+            od.set_item("tasks_total", o.tasks_total)?;
+            od.set_item("tasks_completed", o.tasks_completed)?;
+            orders.append(od)?;
+        }
+        d.set_item("open_orders", orders)?;
+        d.set_item("open_orders_total", c.open_orders_total)?;
+        Ok(Some(d.unbind()))
     }
 
     /// JSON of the most recent completed episode's full simulation report.
@@ -202,6 +277,22 @@ impl WaremaxEnv {
     }
 }
 
+impl WaremaxEnv {
+    fn step_msg(&mut self, py: Python<'_>, msg: ActionMsg) -> PyResult<StepResult> {
+        let res = py.detach(|| self.env.step(msg));
+        self.context = (!res.done).then_some(res.obs.context);
+        let info = step_info_to_dict(py, &res.info)?;
+        Ok((
+            res.obs.robot_feats,
+            res.obs.action_mask,
+            res.obs.task_feats,
+            res.reward,
+            res.done,
+            info,
+        ))
+    }
+}
+
 fn step_info_to_dict(py: Python<'_>, info: &StepInfo) -> PyResult<Py<PyDict>> {
     let d = PyDict::new(py);
     d.set_item("completed_delta", info.completed_delta)?;
@@ -209,6 +300,7 @@ fn step_info_to_dict(py: Python<'_>, info: &StepInfo) -> PyResult<Py<PyDict>> {
     d.set_item("lateness_delta_s", info.lateness_delta_s)?;
     d.set_item("pending", info.pending)?;
     d.set_item("sim_time_s", info.sim_time_s)?;
+    d.set_item("prev_choice", info.prev_choice)?;
     d.set_item("errored", info.errored)?;
     if let Some(fm) = &info.final_metrics {
         d.set_item("orders_completed", fm.orders_completed)?;
@@ -219,6 +311,9 @@ fn step_info_to_dict(py: Python<'_>, info: &StepInfo) -> PyResult<Py<PyDict>> {
         d.set_item("throughput_per_hour", fm.throughput_per_hour)?;
         d.set_item("on_time_rate", fm.on_time_rate)?;
         d.set_item("robot_utilization", fm.robot_utilization)?;
+        d.set_item("orders_open", fm.orders_open)?;
+        d.set_item("orders_open_overdue", fm.orders_open_overdue)?;
+        d.set_item("service_level", fm.service_level)?;
     }
     Ok(d.unbind())
 }
@@ -266,10 +361,17 @@ fn run_baseline(
     serde_json::to_string(&report).map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
+/// Compiled core of the `waremax_gym` Python package (imported as
+/// `waremax_gym._native`; the package re-exports everything users need).
 #[pymodule]
-fn waremax_gym(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<WaremaxEnv>()?;
     m.add_function(wrap_pyfunction!(run_baseline, m)?)?;
+    m.add(
+        "HEURISTICS",
+        Heuristic::ALL.iter().map(|h| h.name()).collect::<Vec<_>>(),
+    )?;
+    m.add("MAX_OPEN_ORDERS", MAX_OPEN_ORDERS)?;
     m.add("MAX_ROBOTS", MAX_ROBOTS)?;
     m.add("ROBOT_FEATS", ROBOT_FEATS)?;
     m.add("TASK_FEATS", TASK_FEATS)?;

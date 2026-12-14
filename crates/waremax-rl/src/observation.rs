@@ -29,6 +29,65 @@ const PENDING_NORM: f64 = 50.0;
 const DUE_CLAMP_MIN: f64 = 120.0; // +/- 120 minutes window
 const PHASE_NORM_S: f64 = 7200.0; // 2-hour phase scale
 
+/// Maximum number of open orders listed in [`DecisionContext::open_orders`].
+pub const MAX_OPEN_ORDERS: usize = 32;
+
+/// Raw (unnormalised) description of one candidate robot.
+///
+/// Row `i` of [`DecisionContext::candidates`] describes the same robot as row `i`
+/// of [`Observation::robot_feats`], so an index chosen from either view decodes
+/// to the same robot. Used by text and tool-calling interfaces; the numeric
+/// observation does not depend on it.
+#[derive(Debug, Clone)]
+pub struct CandidateInfo {
+    pub robot_id: u32,
+    pub node: u32,
+    /// Euclidean distance from the robot to the task's pickup node, metres.
+    pub distance_m: f64,
+    /// `distance_m / max_speed_mps`: a lower bound on travel-to-pickup time, seconds.
+    pub est_travel_s: f64,
+    pub queue_len: usize,
+    /// Battery state of charge in [0, 1].
+    pub battery_soc: f64,
+    pub tasks_completed: u32,
+}
+
+/// Raw summary of one order that is not yet complete.
+#[derive(Debug, Clone)]
+pub struct OrderInfo {
+    pub order_id: u32,
+    pub arrival_s: f64,
+    /// Due time, seconds of simulated time (absent when the order has no SLA).
+    pub due_s: Option<f64>,
+    pub tasks_total: u32,
+    pub tasks_completed: u32,
+}
+
+/// Raw, human-readable context for the decision an [`Observation`] encodes.
+#[derive(Debug, Clone, Default)]
+pub struct DecisionContext {
+    /// Simulated time of the decision, seconds since the start of the episode.
+    pub sim_time_s: f64,
+    pub task_id: u32,
+    pub order_id: Option<u32>,
+    /// Due time of the task's order, seconds of simulated time.
+    pub due_s: Option<f64>,
+    pub quantity: u32,
+    pub pickup_node: u32,
+    /// Destination station's string id (e.g. "S1").
+    pub station: String,
+    pub station_queue: usize,
+    /// Number of pending (unassigned) tasks, including this one.
+    pub pending_tasks: usize,
+    /// Candidate robots, in action-index order.
+    pub candidates: Vec<CandidateInfo>,
+    /// Up to [`MAX_OPEN_ORDERS`] incomplete orders, earliest due time first
+    /// (orders without a due time last), ties broken by order id.
+    pub open_orders: Vec<OrderInfo>,
+    /// Total number of incomplete orders (may exceed `open_orders.len()`).
+    pub open_orders_total: usize,
+}
+
 /// A fixed-shape, fully-owned observation at one allocation decision point.
 #[derive(Debug, Clone)]
 pub struct Observation {
@@ -41,6 +100,8 @@ pub struct Observation {
     /// Actual `RobotId` for each filled row, in row order. Length == number of candidates.
     /// Used to decode the agent's action index back into a robot.
     pub candidate_robot_ids: Vec<RobotId>,
+    /// Raw context for text/tool interfaces (empty on terminal observations).
+    pub context: DecisionContext,
 }
 
 impl Observation {
@@ -51,6 +112,7 @@ impl Observation {
             action_mask: vec![false; MAX_ROBOTS],
             task_feats: vec![0.0; TASK_FEATS],
             candidate_robot_ids: Vec::new(),
+            context: DecisionContext::default(),
         }
     }
 }
@@ -77,6 +139,7 @@ pub fn build_observation(ctx: &PolicyContext, task_id: TaskId) -> Option<Observa
     let mut robot_feats = vec![0.0f32; MAX_ROBOTS * ROBOT_FEATS];
     let mut action_mask = vec![false; MAX_ROBOTS];
     let mut candidate_robot_ids = Vec::with_capacity(candidates.len());
+    let mut candidate_infos = Vec::with_capacity(candidates.len());
 
     for (row, robot) in candidates.iter().enumerate() {
         let (rx, ry) = node_xy(ctx, robot.current_node);
@@ -92,6 +155,15 @@ pub fn build_observation(ctx: &PolicyContext, task_id: TaskId) -> Option<Observa
         robot_feats[base + 7] = norm(robot.total_distance, TRAVEL_NORM);
         action_mask[row] = true;
         candidate_robot_ids.push(robot.id);
+        candidate_infos.push(CandidateInfo {
+            robot_id: robot.id.0,
+            node: robot.current_node.0,
+            distance_m: dist,
+            est_travel_s: dist / robot.max_speed_mps.max(0.1),
+            queue_len: robot.task_queue.len(),
+            battery_soc: robot.battery.soc,
+            tasks_completed: robot.tasks_completed,
+        });
     }
 
     // Task features.
@@ -113,6 +185,51 @@ pub fn build_observation(ctx: &PolicyContext, task_id: TaskId) -> Option<Observa
         .map(|s| s.queue_length())
         .unwrap_or(0);
 
+    let order_due_s = task
+        .order_id
+        .and_then(|oid| ctx.orders.get(&oid))
+        .and_then(|o| o.due_time)
+        .map(|d| d.as_seconds());
+    let mut open: Vec<OrderInfo> = ctx
+        .orders
+        .values()
+        .filter(|o| !o.is_complete())
+        .map(|o| OrderInfo {
+            order_id: o.id.0,
+            arrival_s: o.arrival_time.as_seconds(),
+            due_s: o.due_time.map(|d| d.as_seconds()),
+            tasks_total: o.tasks_total,
+            tasks_completed: o.tasks_completed,
+        })
+        .collect();
+    let open_orders_total = open.len();
+    // Earliest due first, orders without a due time last, ties by id: a total
+    // order, so the listing is independent of HashMap iteration order.
+    open.sort_by(|a, b| {
+        let ka = a.due_s.unwrap_or(f64::INFINITY);
+        let kb = b.due_s.unwrap_or(f64::INFINITY);
+        ka.total_cmp(&kb).then(a.order_id.cmp(&b.order_id))
+    });
+    open.truncate(MAX_OPEN_ORDERS);
+    let context = DecisionContext {
+        sim_time_s: now_s,
+        task_id: task.id.0,
+        order_id: task.order_id.map(|o| o.0),
+        due_s: order_due_s,
+        quantity: task.quantity,
+        pickup_node: pickup.0,
+        station: ctx
+            .stations
+            .get(&task.destination_station)
+            .map(|s| s.string_id.clone())
+            .unwrap_or_default(),
+        station_queue,
+        pending_tasks: pending,
+        candidates: candidate_infos,
+        open_orders: open,
+        open_orders_total,
+    };
+
     let task_feats = vec![
         time_to_due as f32,
         norm(task.quantity as f64, QUEUE_NORM),
@@ -127,6 +244,7 @@ pub fn build_observation(ctx: &PolicyContext, task_id: TaskId) -> Option<Observa
         action_mask,
         task_feats,
         candidate_robot_ids,
+        context,
     })
 }
 

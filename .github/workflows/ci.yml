@@ -31,23 +31,75 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --no-fail-fast
 
-  python-env:
-    name: Gymnasium env (Python 3.13)
+  msrv:
+    name: MSRV (Rust 1.89)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - run: echo "PYO3_PYTHON=$(which python)" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@1.89
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets --locked
+
+  python-env:
+    name: Gymnasium env (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Build extension and run smoke test
+      - name: Build the extension
         run: |
           python -m venv .venv
           . .venv/bin/activate
-          pip install maturin numpy "gymnasium>=1.0"
+          pip install maturin numpy "gymnasium>=1.0" pytest
           maturin develop -m crates/waremax-gym/Cargo.toml --release
+      - name: Env checker, episode and operator tests
+        run: |
+          . .venv/bin/activate
+          python -m pytest -q crates/waremax-gym/python/tests
+      - name: README quickstart and smoke test
+        run: |
+          . .venv/bin/activate
+          python examples/python/quickstart.py
           PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/smoke_test.py
+          PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/benchmark.py --seeds 2 --jobs 4 --out-dir /tmp/bench
+
+  llm-integrations:
+    name: LLM-agent integrations (OpenEnv, TRL contract)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          pip install maturin pytest transformers
+          maturin develop -m crates/waremax-gym/Cargo.toml --release
+          pip install -e integrations/openenv
+      - name: OpenEnv server end-to-end (scripted agent over WebSocket)
+        run: |
+          . .venv/bin/activate
+          python -m pytest -q integrations/openenv/tests
+      - name: TRL environment_factory contract
+        run: |
+          . .venv/bin/activate
+          PYTHONPATH=integrations/trl python -m pytest -q integrations/trl/tests
 
   frontends:
     name: frontend build (${{ matrix.dir }})

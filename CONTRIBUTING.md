@@ -49,12 +49,37 @@ cargo build
 # Run tests
 cargo test
 
-# Run clippy for linting
-cargo clippy --all-targets --all-features
+# Run clippy for linting (CI uses -D warnings)
+cargo clippy --workspace --all-targets -- -D warnings
 
 # Format code
 cargo fmt
 ```
+
+### Python / RL environment
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install maturin numpy "gymnasium>=1.0" pytest
+maturin develop -m crates/waremax-gym/Cargo.toml --release   # rebuild after Rust changes
+python -m pytest -q crates/waremax-gym/python/tests           # check_env, determinism, operator
+python examples/python/quickstart.py                          # must match the README quickstart
+
+# LLM-agent integrations (optional)
+pip install -e integrations/openenv transformers
+python -m pytest -q integrations/openenv/tests
+PYTHONPATH=integrations/trl python -m pytest -q integrations/trl/tests
+```
+
+Changes that alter trajectories for a fixed seed and action sequence (scenario
+parameters, observation or reward definitions, simulator dynamics) must bump the
+Gymnasium env version (`ENV_VERSION` in
+`crates/waremax-gym/python/waremax_gym/scenarios.py`), update
+`docs/environment.md` and regenerate `docs/baselines.md` with
+`crates/waremax-gym/python/benchmark.py`.
+
+Good first contributions: a new baseline policy evaluated with `benchmark.py`, an
+additional determinism or replay test, or a new scenario with measured baselines.
 
 ## Code Style
 

@@ -2,30 +2,38 @@
 
 **Python (PyO3) bindings exposing the [WareMax](../../README.md) warehouse-dispatching environment as a [Gymnasium](https://gymnasium.farama.org/) env, with a permutation-equivariant MaskablePPO policy and a resumable experiment-grid harness.**
 
-Part of the [WareMax](../../README.md) workspace — a deterministic warehouse-robotics simulator and reinforcement-learning benchmark for Robotic Mobile Fulfillment Systems (RMFS).
+Part of the [WareMax](../../README.md) workspace — a deterministic warehouse-robotics simulator and reinforcement-learning benchmark for Robotic Mobile Fulfillment Systems (RMFS). The environment contract is in [`docs/environment.md`](../../docs/environment.md).
 
 ## Role
 
-This crate is the bridge that makes WareMax's RL control seam ([`waremax-rl`](../waremax-rl/)) usable from Python: a `cdylib` extension module exposes `WaremaxEnv` (the raw env) and `run_baseline` (heuristic-on-identical-seed evaluator). A thin Python package wraps the env as `gymnasium.Env`, ships a candidate-scoring `MaskableActorCriticPolicy`, and includes training/baseline/experiment scripts.
+This crate is the bridge that makes WareMax's RL control seam ([`waremax-rl`](../waremax-rl/)) usable from Python. It is a mixed Rust/Python package: the compiled `waremax_gym._native` module exposes `WaremaxEnv` (the raw env) and `run_baseline` (heuristic-on-identical-seed evaluator), and the `waremax_gym` package wraps the env as `gymnasium.Env`, registers the `Waremax/<Scenario>-v0` IDs and provides the experimental `WarehouseOperator` text/tool interface. Training, baseline and experiment scripts live beside the package in `python/`.
 
 ## Build
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
+pip install .                      # from crates/waremax-gym: builds the extension (needs Rust)
+# or, for development: pip install maturin && maturin develop --release
+# for the training scripts:
+pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r python/requirements.txt
-pip install torch --index-url https://download.pytorch.org/whl/cpu  # for training
-maturin develop -m Cargo.toml --release
 ```
 
 ## Layout
 
 ```
 crates/waremax-gym/
-├── Cargo.toml                 # pyo3 cdylib (waremax_gym)
-├── pyproject.toml             # maturin build backend
+├── Cargo.toml                 # pyo3 cdylib (waremax_gym._native)
+├── pyproject.toml             # maturin build backend (mixed Rust/Python)
 ├── src/lib.rs                 # PyO3: WaremaxEnv + run_baseline
 └── python/
-    ├── waremax_alloc_env.py   # gymnasium.Env wrapper
+    ├── waremax_gym/           # the installable package
+    │   ├── env.py             #   gymnasium.Env wrapper (WaremaxAllocEnv)
+    │   ├── scenarios.py       #   named scenarios + Waremax/<Scenario>-v0 registration
+    │   └── operator.py        #   text/tool interface for LLM agents (experimental)
+    ├── tests/                 # pytest: check_env, determinism, operator replay
+    ├── waremax_alloc_env.py   # import shim for the old module path
+    ├── benchmark.py           # baseline table for docs/baselines.md
     ├── candidate_policy.py    # MaskableActorCriticPolicy (per-candidate scorer)
     ├── train_ppo.py           # MaskablePPO training + held-out comparison
     ├── baseline.py            # heuristic baseline runner
@@ -56,10 +64,11 @@ PYTHONPATH=python python python/train_ppo.py \
 ### Use the env directly
 
 ```python
-from waremax_alloc_env import WaremaxAllocEnv
-env = WaremaxAllocEnv(preset="standard", duration_minutes=15,
-                      due_time_minutes=2, reward_mode="routed")
-obs, _ = env.reset(seed=42)
+import gymnasium as gym
+import waremax_gym  # registers Waremax/<Scenario>-v0
+
+env = gym.make("Waremax/StandardTight-v0")  # = WaremaxAllocEnv(preset="standard", duration_minutes=15, due_time_minutes=2, reward_mode="routed")
+obs, info = env.reset(seed=42)
 # observation_space = Dict({"robots": (64, 8), "task": (6,), "action_mask": (64,)})
 # action_space      = Discrete(64), use sb3-contrib MaskablePPO with env.action_masks()
 ```

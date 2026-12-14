@@ -23,21 +23,12 @@ import statistics
 from pathlib import Path
 
 from train_ppo import HEURISTICS, evaluate_heuristic, evaluate_policy, train_one
+from waremax_gym.scenarios import LEGACY_NAMES, scenario_kwargs
 
-# Scenario grid (keys are forwarded as env/baseline kwargs). Tight due-times
-# create SLA pressure; tight node/edge capacity induces congestion.
-SCENARIOS = {
-    "standard_tight": dict(preset="standard", duration_minutes=15.0,
-                           warmup_minutes=0.0, due_time_minutes=2.0),
-    "standard_mod": dict(preset="standard", duration_minutes=15.0,
-                         warmup_minutes=0.0, due_time_minutes=3.0),
-    "peak_tight": dict(preset="peak_hours", duration_minutes=12.0,
-                       warmup_minutes=0.0, due_time_minutes=2.0),
-    # Congestion regime for the controllability ablation.
-    "congested": dict(preset="standard", duration_minutes=15.0, warmup_minutes=0.0,
-                      due_time_minutes=4.0, n_robots=12, order_rate=5.0,
-                      node_capacity=1, edge_capacity=2),
-}
+# Scenario grid (keys are forwarded as env/baseline kwargs). The definitions
+# live in waremax_gym.scenarios, where they are registered as Gymnasium IDs;
+# this script keeps the original snake_case names used in results/runs.csv.
+SCENARIOS = {legacy: scenario_kwargs(name) for legacy, name in LEGACY_NAMES.items()}
 
 METRICS = ["on_time_pct", "p95_lateness_s", "throughput_per_hour"]
 RESULTS_DIR = Path(__file__).parent / "results"

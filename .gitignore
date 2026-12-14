@@ -67,3 +67,7 @@ perf.data*
 # Backup files
 *.bak
 *.backup
+
+# Compiled extension placed in the source tree by `maturin develop`
+crates/waremax-gym/python/waremax_gym/*.so
+crates/waremax-gym/python/waremax_gym/*.pyd

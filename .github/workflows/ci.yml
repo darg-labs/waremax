@@ -105,6 +105,10 @@ jobs:
         run: |
           . .venv/bin/activate
           PYTHONPATH=integrations/trl python -m pytest -q integrations/trl/tests
+      - name: LLM-baseline harness (scripted fake endpoint, no model)
+        run: |
+          . .venv/bin/activate
+          PYTHONPATH=integrations/llm_baseline python -m pytest -q integrations/llm_baseline/tests
 
   frontends:
     name: frontend build (${{ matrix.dir }})

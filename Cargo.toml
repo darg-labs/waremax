@@ -22,7 +22,7 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/waremax/waremax"
+repository = "https://github.com/skelf-labs/waremax"
 
 [workspace.dependencies]
 # Serialization

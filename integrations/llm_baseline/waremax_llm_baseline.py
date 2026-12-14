@@ -392,51 +392,67 @@ def _mean_ci(xs):
     return mean_ci(xs)
 
 
-def summarize(csv_path: Path) -> str:
+def summarize(csv_path: Path, full_csv: Path = RESULTS_DIR / "baselines_v1.csv") -> str:
+    """Markdown tables per scenario over the seeds every agent has completed.
+
+    Rows: each agent under the protocol; the fallback heuristic for the whole
+    shift (from the harness's own reference replay); and masked-random for the
+    whole shift, read from ``full_csv`` (the committed v1 baselines) if present.
+    """
     from waremax_gym.stats import paired_test
 
     rows = list(csv.DictReader(open(csv_path)))
+    full_rows = list(csv.DictReader(open(full_csv))) if full_csv.exists() else []
     agents = list(dict.fromkeys(r["agent"] for r in rows))
+    ref = next((a for a in agents if a.startswith("random")), None)
     out = []
     for sc in dict.fromkeys(r["scenario"] for r in rows):
         sel = [r for r in rows if r["scenario"] == sc]
         by = {a: {int(r["seed"]): r for r in sel if r["agent"] == a} for a in agents}
-        ref = next((a for a in agents if a.startswith("random")), None)
         seeds = sorted(set.intersection(*(set(v) for v in by.values() if v)))
+        if len(seeds) < 2:
+            continue
         fb = sel[0]["fallback"]
-        full = [float(by[agents[0]][s]["fallback_full_service_level_pct"]) for s in seeds]
+        first = next(a for a in agents if by[a])
+        table = {a: [float(by[a][s]["service_level_pct"]) for s in seeds] for a in agents if by[a]}
+        table[f"`{fb}` throughout"] = [float(by[first][s]["fallback_full_service_level_pct"])
+                                       for s in seeds]
+        rnd_full = {int(r["seed"]): float(r["service_level_pct"]) for r in full_rows
+                    if r["scenario"] == sc and r["policy"] == "random_masked"}
+        if all(s in rnd_full for s in seeds):
+            table["masked-random throughout"] = [rnd_full[s] for s in seeds]
         out += [f"### {sc}", "",
-                f"Seeds {seeds[0]}–{seeds[-1]} (n = {len(seeds)}); the agent makes the first "
+                f"Seeds {seeds[0]}–{seeds[-1]} (n = {len(seeds)}). The agent makes the first "
                 f"{sel[0]['max_decisions']} decisions (at most {sel[0]['max_turns']} model turns), "
                 f"then `{fb}` finishes the shift. Service level %, mean ± 95% CI; Δ are paired by "
-                "seed, in points.", "",
+                "seed, in points. Fastest = share of the agent's assignments with more than one "
+                "candidate that went to the robot with the smallest minimum travel time.", "",
                 f"| agent | service level % | Δ vs random prefix | Δ vs `{fb}` throughout "
-                "| valid tool calls | turns / episode |",
-                "|---|---|---|---|---|---|"]
-        for a in agents + [f"{fb} throughout"]:
-            if a.endswith("throughout"):
-                sl = full
-            else:
-                if not by[a]:
-                    continue
-                sl = [float(by[a][s]["service_level_pct"]) for s in seeds]
+                "| valid tool calls | fastest | turns / episode |",
+                "|---|---|---|---|---|---|---|"]
+        fb_key = f"`{fb}` throughout"
+
+        def gap(a, b):
+            if a == b or b not in table:
+                return "–"
+            t = paired_test(table[a], table[b])
+            return f"{t['mean']:+.1f} ± {t['ci']:.1f}"
+
+        for a, sl in table.items():
             m, ci = _mean_ci(sl)
-
-            def gap(other):
-                t = paired_test(sl, other)
-                return f"{t['mean']:+.1f} ± {t['ci']:.1f}"
-
-            rnd = ([float(by[ref][s]["service_level_pct"]) for s in seeds] if ref else None)
-            d_rnd = "–" if (ref is None or a == ref) else gap(rnd)
-            d_fb = "–" if a.endswith("throughout") else gap(full)
-            if a.endswith("throughout"):
-                valid, turns = "–", "–"
-            else:
-                calls = sum(int(by[a][s]["calls"]) for s in seeds)
-                ok = sum(int(by[a][s]["valid"]) for s in seeds)
+            valid = fastest = turns = "–"
+            if a in by:
+                rs = [by[a][s] for s in seeds]
+                calls = sum(int(r["calls"]) for r in rs)
+                ok = sum(int(r["valid"]) for r in rs)
                 valid = f"{100 * ok / calls:.1f}% ({ok}/{calls})" if calls else "–"
-                turns = f"{statistics.fmean(int(by[a][s]['turns']) for s in seeds):.0f}"
-            out.append(f"| {a} | {m:.1f} ± {ci:.1f} | {d_rnd} | {d_fb} | {valid} | {turns} |")
+                n = sum(int(r["multi_choice_assignments"]) for r in rs)
+                fast = sum(round(float(r["fastest_pct"]) * int(r["multi_choice_assignments"]) / 100)
+                           for r in rs if r["fastest_pct"] != "")
+                fastest = f"{100 * fast / n:.0f}% ({fast}/{n})" if n else "–"
+                turns = f"{statistics.fmean(int(r['turns']) for r in rs):.1f}"
+            out.append(f"| {a} | {m:.1f} ± {ci:.1f} | {gap(a, ref)} | {gap(a, fb_key)} "
+                       f"| {valid} | {fastest} | {turns} |")
         out.append("")
     return "\n".join(out)
 
@@ -493,7 +509,9 @@ def main():
             row = run_episode(client, sc, seed, max_decisions=args.max_decisions,
                               max_turns=args.max_turns, fallback=args.fallback,
                               history=args.history, tools=tools)
-            log = row.pop("action_log")
+            # The agent's own decisions; replay(scenario, seed, log,
+            # default_policy=fallback) reproduces the whole shift.
+            log = row.pop("action_log")[: row["agent_decisions"]]
             row.update(agent=label, model=args.model if args.agent == "llm" else "")
             new = not args.csv.exists()
             args.csv.parent.mkdir(parents=True, exist_ok=True)

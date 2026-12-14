@@ -80,6 +80,9 @@ def test_scripted_agent_is_deterministic_and_replays():
     # The harness's score is the simulator's: replaying the log (then the fallback) agrees.
     kpis = replay(SCENARIO, 1000, a["action_log"], default_policy="auction")
     assert 100 * kpis["service_level"] == pytest.approx(a["service_level_pct"])
+    # The agent's prefix alone is enough: the fallback fills in the rest.
+    prefix = a["action_log"][: a["agent_decisions"]]
+    assert replay(SCENARIO, 1000, prefix, default_policy="auction") == kpis
 
 
 def test_choice_quality_of_scripted_agents():

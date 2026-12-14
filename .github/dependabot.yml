@@ -1,31 +1,69 @@
+# Grouped monthly Dependabot updates: minor/patch version updates and security
+# updates each arrive as one PR per ecosystem; majors stay individual, capped by the limit.
 version: 2
 updates:
-  - package-ecosystem: cargo
-    directory: /
+  - package-ecosystem: "cargo"
+    directory: "/"
     schedule:
-      interval: weekly
+      interval: "monthly"
+    open-pull-requests-limit: 3
     groups:
-      cargo:
+      cargo-deps:
+        applies-to: version-updates
         patterns: ["*"]
-  - package-ecosystem: pip
-    directory: /crates/waremax-gym/python
+        update-types: ["minor", "patch"]
+      cargo-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: "pip"
+    directories: ["/crates/waremax-gym", "/crates/waremax-gym/python"]
     schedule:
-      interval: weekly
-  - package-ecosystem: npm
-    directory: /apps/frontend
-    schedule:
-      interval: weekly
+      interval: "monthly"
+    open-pull-requests-limit: 3
     groups:
-      npm:
+      pip-deps:
+        applies-to: version-updates
         patterns: ["*"]
-  - package-ecosystem: npm
-    directory: /crates/waremax-api/frontend
+        update-types: ["minor", "patch"]
+      pip-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: "npm"
+    directories: ["/apps/frontend", "/crates/waremax-api/frontend"]
     schedule:
-      interval: weekly
+      interval: "monthly"
+    open-pull-requests-limit: 3
     groups:
-      npm:
+      npm-deps:
+        applies-to: version-updates
         patterns: ["*"]
-  - package-ecosystem: github-actions
-    directory: /
+        update-types: ["minor", "patch"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: "docker"
+    directories: ["/apps/frontend", "/docker"]
     schedule:
-      interval: weekly
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    groups:
+      docker-deps:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      docker-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    groups:
+      actions-deps:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]

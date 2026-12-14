@@ -81,11 +81,17 @@ fn create_task_allocation(config: &PolicyConfig) -> Box<dyn TaskAllocationPolicy
         "nearest_robot" => Box::new(NearestRobotPolicy::new()),
         "round_robin" => Box::new(RoundRobinPolicy::new()),
         "least_busy" => Box::new(LeastBusyPolicy::new()),
-        "auction" => Box::new(AuctionPolicy::new(
-            config.task_allocation.travel_weight,
-            config.task_allocation.queue_weight,
-        )),
-        "workload_balanced" => Box::new(WorkloadBalancedPolicy::default()),
+        "auction" => Box::new(
+            AuctionPolicy::new(
+                config.task_allocation.travel_weight,
+                config.task_allocation.queue_weight,
+            )
+            .considering_busy(config.task_allocation.consider_busy),
+        ),
+        "workload_balanced" => Box::new(
+            WorkloadBalancedPolicy::default()
+                .considering_busy(config.task_allocation.consider_busy),
+        ),
         // Placeholder for the RL control seam: waremax-rl's `RlEnv` overwrites
         // `world.policies.task_allocation` with an `RlPolicy` after construction.
         // Recognized here so configs naming it don't fall through to the warning.

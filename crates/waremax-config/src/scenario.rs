@@ -91,6 +91,11 @@ pub struct RobotConfig {
     /// v3: Random failure configuration
     #[serde(default)]
     pub failure: FailureConfig,
+    /// Heterogeneous fleet: per-robot maximum speeds (m/s), assigned
+    /// cyclically by robot id (robot `i` gets `speed_profile[i % len]`).
+    /// `None` (the default) gives every robot `max_speed_mps`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_profile: Option<Vec<f64>>,
 }
 
 fn default_payload() -> f64 {
@@ -216,6 +221,19 @@ pub struct OrderConfig {
     pub sku_popularity: SkuPopularity,
     #[serde(default)]
     pub due_times: Option<DueTimeConfig>,
+    /// Mixed priorities: a random fraction of orders gets a shorter due time.
+    /// `None` (the default) leaves every order on `due_times`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub urgent: Option<UrgentOrdersConfig>,
+}
+
+/// Urgent orders (see [`OrderConfig::urgent`]).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct UrgentOrdersConfig {
+    /// Probability that an arriving order is urgent, in [0, 1].
+    pub fraction: f64,
+    /// Due time of an urgent order, minutes after its arrival.
+    pub due_minutes: f64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -289,6 +307,14 @@ pub struct TaskAllocationConfig {
     /// Queue weight for auction policy (v1)
     #[serde(default = "default_queue_weight")]
     pub queue_weight: f64,
+    /// When true, `auction` and `workload_balanced` also consider busy robots:
+    /// each robot's estimated time until it can reach the pickup includes the
+    /// work it is already committed to, and if a busy robot wins, the task is
+    /// left pending for it instead of going to an idle robot. When false (the
+    /// default, and the original behaviour), both only see idle robots and
+    /// reduce to `nearest_robot`.
+    #[serde(default)]
+    pub consider_busy: bool,
 }
 
 fn default_allocation() -> String {
@@ -309,6 +335,7 @@ impl Default for TaskAllocationConfig {
             alloc_type: default_allocation(),
             travel_weight: default_weight(),
             queue_weight: default_queue_weight(),
+            consider_busy: false,
         }
     }
 }

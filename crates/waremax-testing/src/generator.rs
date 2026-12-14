@@ -447,6 +447,7 @@ impl ScenarioBuilder {
                     enabled: self.failure_enabled,
                     mtbf_hours: self.failure_mtbf_hours,
                 },
+                speed_profile: None,
             },
             stations,
             orders: OrderConfig {
@@ -467,12 +468,14 @@ impl ScenarioBuilder {
                     due_type: "fixed_offset".to_string(),
                     minutes: m,
                 }),
+                urgent: None,
             },
             policies: PolicyConfig {
                 task_allocation: TaskAllocationConfig {
                     alloc_type: self.task_allocation_policy,
                     travel_weight: 1.0,
                     queue_weight: 0.5,
+                    consider_busy: false,
                 },
                 station_assignment: StationAssignmentConfig {
                     assign_type: self.station_assignment_policy,

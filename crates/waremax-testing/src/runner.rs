@@ -257,11 +257,15 @@ pub fn build_world_from_config(scenario: &ScenarioConfig) -> World {
     // Add robots
     for i in 0..scenario.robots.count {
         let start_node = i % total_nodes;
+        let max_speed_mps = match scenario.robots.speed_profile.as_deref() {
+            Some(speeds) if !speeds.is_empty() => speeds[i as usize % speeds.len()],
+            _ => scenario.robots.max_speed_mps,
+        };
         let mut robot = if scenario.robots.battery.enabled {
             Robot::with_battery(
                 RobotId(i),
                 NodeId(start_node),
-                scenario.robots.max_speed_mps,
+                max_speed_mps,
                 scenario.robots.max_payload_kg,
                 scenario.robots.battery.capacity_wh,
                 scenario.robots.battery.min_soc,
@@ -276,7 +280,7 @@ pub fn build_world_from_config(scenario: &ScenarioConfig) -> World {
             Robot::new(
                 RobotId(i),
                 NodeId(start_node),
-                scenario.robots.max_speed_mps,
+                max_speed_mps,
                 scenario.robots.max_payload_kg,
             )
         };
@@ -408,6 +412,11 @@ pub fn build_world_from_config(scenario: &ScenarioConfig) -> World {
     if let Some(ref due_cfg) = scenario.orders.due_times {
         world.due_time_offset_min = Some(due_cfg.minutes);
     }
+    world.urgent_orders = scenario
+        .orders
+        .urgent
+        .as_ref()
+        .map(|u| (u.fraction, u.due_minutes));
 
     world
 }

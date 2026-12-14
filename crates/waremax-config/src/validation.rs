@@ -720,6 +720,7 @@ mod tests {
                 battery: BatteryConfig::default(),
                 maintenance: RobotMaintenanceConfig::default(),
                 failure: FailureConfig::default(),
+                speed_profile: None,
             },
             stations: vec![StationConfig {
                 id: "S1".to_string(),
@@ -747,6 +748,7 @@ mod tests {
                     due_type: "fixed".to_string(),
                     minutes: 60.0,
                 }),
+                urgent: None,
             },
             policies: PolicyConfig::default(),
             traffic: TrafficConfig::default(),

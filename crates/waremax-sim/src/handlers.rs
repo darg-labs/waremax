@@ -360,9 +360,16 @@ impl EventHandler {
             }
         }
 
-        // Calculate due time if configured
-        let due_time = world
-            .due_time_offset_min
+        // Calculate due time if configured. With urgent orders configured,
+        // one extra draw decides whether this order is urgent.
+        let urgent_due = match world.urgent_orders {
+            Some((fraction, minutes)) if world.rng.gen_bool(fraction.clamp(0.0, 1.0)) => {
+                Some(minutes)
+            }
+            _ => None,
+        };
+        let due_time = urgent_due
+            .or(world.due_time_offset_min)
             .map(|offset| current_time + SimTime::from_minutes(offset));
 
         // Only create orders that have at least one task that can be fulfilled

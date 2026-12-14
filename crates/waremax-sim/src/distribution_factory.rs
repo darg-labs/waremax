@@ -97,6 +97,7 @@ mod tests {
                 alpha: 1.0,
             },
             due_times: None,
+            urgent: None,
         }
     }
 

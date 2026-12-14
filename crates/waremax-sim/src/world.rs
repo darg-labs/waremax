@@ -198,6 +198,11 @@ pub struct World {
 
     /// v6: When true, re-select the pickup bin per assignment to minimize travel.
     pub smart_bin_selection: bool,
+
+    /// Mixed priorities: `(fraction, due_minutes)`. Each arriving order is
+    /// urgent with probability `fraction` (one draw from `rng` per order, made
+    /// only when this is set) and is then due `due_minutes` after arrival.
+    pub urgent_orders: Option<(f64, f64)>,
 }
 
 impl World {
@@ -233,6 +238,7 @@ impl World {
             position_update_interval_s: None,
             congestion_routing: false,
             smart_bin_selection: false,
+            urgent_orders: None,
         }
     }
 
@@ -277,6 +283,7 @@ impl World {
             position_update_interval_s: self.position_update_interval_s,
             congestion_routing: self.congestion_routing,
             smart_bin_selection: self.smart_bin_selection,
+            urgent_orders: self.urgent_orders,
         })
     }
 

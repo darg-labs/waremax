@@ -2,7 +2,73 @@
 
 use crate::traits::{PolicyContext, TaskAllocationPolicy};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use waremax_core::{RobotId, TaskId};
+use waremax_core::{NodeId, RobotId, TaskId};
+use waremax_entities::{Robot, TaskStatus};
+
+/// Estimated seconds until `robot` could reach `pickup`, and whether it is
+/// busy. Idle robots: straight-line travel time. Busy robots: the rest of
+/// their current task (travel to its pickup if not yet collected, travel to
+/// its station, expected service there including the queue ahead), then travel
+/// from that station to `pickup`. `None` for robots that cannot take work
+/// (failed, due for maintenance, or busy with something other than a task,
+/// such as charging).
+pub fn estimated_time_to_pickup(
+    ctx: &PolicyContext,
+    robot: &Robot,
+    pickup: NodeId,
+) -> Option<(f64, bool)> {
+    if robot.maintenance.is_failed || robot.maintenance.needs_maintenance() {
+        return None;
+    }
+    let v = robot.max_speed_mps.max(0.1);
+    if robot.is_available() {
+        return Some((
+            ctx.map.euclidean_distance(robot.current_node, pickup) / v,
+            false,
+        ));
+    }
+    let task = robot.current_task.and_then(|t| ctx.tasks.get(&t))?;
+    let station = ctx.stations.get(&task.destination_station)?;
+    let to_station = match task.status {
+        TaskStatus::MovingToStation => ctx.map.euclidean_distance(robot.current_node, station.node),
+        TaskStatus::AtStation | TaskStatus::Completed | TaskStatus::Failed { .. } => 0.0,
+        _ => {
+            ctx.map
+                .euclidean_distance(robot.current_node, task.source.access_node)
+                + ctx
+                    .map
+                    .euclidean_distance(task.source.access_node, station.node)
+        }
+    };
+    let service = station.service_time.calculate(task.quantity).as_seconds();
+    let queue_ahead = station.queue_length() as f64 / station.concurrency.max(1) as f64;
+    let remaining = to_station / v + service * (1.0 + queue_ahead);
+    let onward = ctx.map.euclidean_distance(station.node, pickup) / v;
+    Some((remaining + onward, true))
+}
+
+/// Pick the lowest-cost robot among all robots that can take work. Returns
+/// `None` (leave the task pending) if the winner is busy, so the task waits
+/// for it instead of going to a worse idle robot. Ties go to the lower id.
+fn best_including_busy(mut costs: Vec<(RobotId, f64, bool)>) -> Option<RobotId> {
+    costs.sort_by(|a, b| {
+        a.1.partial_cmp(&b.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.0 .0.cmp(&b.0 .0))
+    });
+    match costs.first() {
+        Some((id, _, false)) => Some(*id),
+        _ => None,
+    }
+}
+
+/// Penalty, in seconds, `auction` adds per unit of `queue_weight` for a robot
+/// that is still busy (with `consider_busy`).
+const BUSY_PENALTY_S: f64 = 60.0;
+
+/// Weight `workload_balanced` gives to a robot's accumulated work (seconds of
+/// work per second of travel), with `consider_busy`.
+const BALANCE_WEIGHT: f64 = 0.25;
 
 /// Allocate tasks to the nearest idle robot
 #[derive(Clone)]
@@ -152,6 +218,8 @@ pub struct AuctionPolicy {
     travel_weight: f64,
     /// Weight for current queue size
     queue_weight: f64,
+    /// Bid with busy robots too (see `TaskAllocationConfig::consider_busy`).
+    consider_busy: bool,
 }
 
 impl AuctionPolicy {
@@ -159,7 +227,17 @@ impl AuctionPolicy {
         Self {
             travel_weight,
             queue_weight,
+            consider_busy: false,
         }
+    }
+
+    /// Let busy robots bid: a robot's bid is
+    /// `travel_weight * (estimated seconds until it can reach the pickup)`
+    /// plus `queue_weight * 60 s` if it is busy. If a busy robot wins, the task
+    /// is left pending for it.
+    pub fn considering_busy(mut self, on: bool) -> Self {
+        self.consider_busy = on;
+        self
     }
 }
 
@@ -177,6 +255,23 @@ impl TaskAllocationPolicy for AuctionPolicy {
     fn allocate(&self, ctx: &PolicyContext, task_id: TaskId) -> Option<RobotId> {
         let task = ctx.tasks.get(&task_id)?;
         let pickup_node = task.source.access_node;
+
+        if self.consider_busy {
+            let bids = ctx
+                .robots
+                .values()
+                .filter_map(|r| {
+                    let (eta, busy) = estimated_time_to_pickup(ctx, r, pickup_node)?;
+                    let penalty = if busy {
+                        self.queue_weight * BUSY_PENALTY_S
+                    } else {
+                        0.0
+                    };
+                    Some((r.id, self.travel_weight * eta + penalty, busy))
+                })
+                .collect();
+            return best_including_busy(bids);
+        }
 
         // Each robot "bids" - lower bid wins
         let mut candidates: Vec<(RobotId, f64)> = ctx
@@ -215,11 +310,26 @@ impl TaskAllocationPolicy for AuctionPolicy {
 pub struct WorkloadBalancedPolicy {
     /// Consider travel time in workload estimation
     include_travel: bool,
+    /// Balance over busy robots too (see `TaskAllocationConfig::consider_busy`).
+    consider_busy: bool,
 }
 
 impl WorkloadBalancedPolicy {
     pub fn new(include_travel: bool) -> Self {
-        Self { include_travel }
+        Self {
+            include_travel,
+            consider_busy: false,
+        }
+    }
+
+    /// Balance accumulated work across the whole fleet: a robot's cost is its
+    /// estimated seconds until it can reach the pickup (including the work it
+    /// is committed to) plus 0.25 x its accumulated working time (moving and
+    /// servicing) above the fleet mean. If a busy robot has the lowest cost,
+    /// the task is left pending for it.
+    pub fn considering_busy(mut self, on: bool) -> Self {
+        self.consider_busy = on;
+        self
     }
 }
 
@@ -237,6 +347,22 @@ impl TaskAllocationPolicy for WorkloadBalancedPolicy {
     fn allocate(&self, ctx: &PolicyContext, task_id: TaskId) -> Option<RobotId> {
         let task = ctx.tasks.get(&task_id)?;
         let pickup_node = task.source.access_node;
+
+        if self.consider_busy {
+            let work =
+                |r: &Robot| r.total_move_time.as_seconds() + r.total_service_time.as_seconds();
+            let mut robots: Vec<&Robot> = ctx.robots.values().collect();
+            robots.sort_by_key(|r| r.id.0);
+            let mean = robots.iter().map(|r| work(r)).sum::<f64>() / robots.len().max(1) as f64;
+            let costs = robots
+                .iter()
+                .filter_map(|r| {
+                    let (eta, busy) = estimated_time_to_pickup(ctx, r, pickup_node)?;
+                    Some((r.id, eta + BALANCE_WEIGHT * (work(r) - mean), busy))
+                })
+                .collect();
+            return best_including_busy(costs);
+        }
 
         // Calculate current workload per robot
         let mut candidates: Vec<(RobotId, f64, f64)> = ctx

@@ -40,10 +40,10 @@ def test_v1_scenarios_are_the_selected_sweep_candidates():
     # The registered scenarios must be exactly the sweep candidates they were
     # selected as (see results/headroom_sweep_v1.md).
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from headroom_sweep import CANDIDATES, causal_spec, oracle_spec
+    from headroom_sweep import ALL_CANDIDATES, causal_spec, oracle_spec
 
     for name, cand in SWEEP_CANDIDATES_V1.items():
-        assert scenario_kwargs(name) == CANDIDATES[cand]
+        assert scenario_kwargs(name) == ALL_CANDIDATES[cand]
         base = ROLLOUT_POLICIES[name]["causal"].split(":")[1]
         assert base in HEURISTICS
         assert ROLLOUT_POLICIES[name] == {"oracle": oracle_spec(base), "causal": causal_spec(base)}

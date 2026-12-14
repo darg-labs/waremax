@@ -102,13 +102,17 @@ SCENARIOS_V1: dict[str, dict] = {
     "MixedFleetTight": dict(_V1_COMMON, order_rate=9.0, due_time_minutes=1.0),
     # 12 orders/min, every order due 1 min after arrival.
     "MixedFleetTightPeak": dict(_V1_COMMON, order_rate=12.0, due_time_minutes=1.0),
+    # Hard band (stage 3 of the sweep): 9 orders/min, every order due 30 s after arrival.
+    "MixedFleetTight30s": dict(_V1_COMMON, order_rate=9.0, due_time_minutes=0.5),
 }
 
-#: The ``headroom_sweep.py`` candidate each v1 scenario was selected as.
+#: The ``headroom_sweep.py`` candidate each v1 scenario was selected as
+#: (``MixedFleetTight30s`` by the hard-band stage, ``--stage hard``).
 SWEEP_CANDIDATES_V1: dict[str, str] = {
     "MixedFleetUrgent": "big-mix-urg-r9",
     "MixedFleetTight": "big-mix-due1-r9",
     "MixedFleetTightPeak": "big-mix-due1-r12",
+    "MixedFleetTight30s": "big-mix-due0.5-r9",
 }
 
 #: v1 benchmark scenarios, easiest first (by the best heuristic on the selection seeds).

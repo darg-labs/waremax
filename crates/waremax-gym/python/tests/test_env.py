@@ -11,6 +11,7 @@ from gymnasium.utils.env_checker import check_env
 
 import waremax_gym
 from waremax_gym import ENV_IDS, SCENARIOS, WaremaxAllocEnv, run_baseline, scenario_kwargs
+from waremax_gym.scenarios import ENV_IDS_V0
 
 
 def run_episode(env, seed, pick=lambda valid, rng: valid[0], rng=None):
@@ -29,12 +30,13 @@ def run_episode(env, seed, pick=lambda valid, rng: valid[0], rng=None):
 
 
 def test_ids_are_registered():
-    assert set(ENV_IDS) == {f"Waremax/{name}-v0" for name in SCENARIOS}
+    assert set(ENV_IDS_V0) == {f"Waremax/{name}-v0" for name in SCENARIOS}
+    assert set(ENV_IDS_V0) <= set(ENV_IDS)
     for eid in ENV_IDS:
         assert eid in gym.registry
 
 
-@pytest.mark.parametrize("eid", ENV_IDS)
+@pytest.mark.parametrize("eid", ENV_IDS_V0)
 def test_check_env(eid):
     env = gym.make(eid)
     check_env(env.unwrapped, skip_render_check=True)

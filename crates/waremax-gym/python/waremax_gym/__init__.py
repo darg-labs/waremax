@@ -1,6 +1,7 @@
 """WareMax: deterministic warehouse task-allocation environments.
 
-Importing this package registers the Gymnasium IDs ``Waremax/<Scenario>-v0``::
+Importing this package registers the Gymnasium IDs ``Waremax/<Scenario>-v0`` and
+``Waremax/<Scenario>-v1``::
 
     import gymnasium as gym
     import waremax_gym  # noqa: F401  (registers the IDs)
@@ -10,7 +11,9 @@ Importing this package registers the Gymnasium IDs ``Waremax/<Scenario>-v0``::
 Contents:
 
 - :class:`WaremaxAllocEnv`: the Gymnasium environment (one step per allocation decision).
-- :data:`SCENARIOS` / :data:`ENV_IDS`: the named benchmark scenarios and their IDs.
+- :data:`SCENARIOS` / :data:`SCENARIOS_V1` / :data:`ENV_IDS`: the named benchmark
+  scenarios (v0 and v1) and their IDs.
+- :class:`RolloutPolicy`: the search-based reference policy (needs ``snapshots=True``).
 - :func:`run_baseline`: run a built-in heuristic on a scenario and seed, returning the
   simulation report as JSON.
 - :class:`WarehouseOperator`: a text/tool interface for LLM agents (experimental).
@@ -29,11 +32,14 @@ from waremax_gym._native import (
 )
 from waremax_gym.env import WaremaxAllocEnv, make_env
 from waremax_gym.operator import WarehouseOperator, replay
+from waremax_gym.rollout import RolloutPolicy
 from waremax_gym.scenarios import (
     BENCHMARK_SCENARIOS,
+    BENCHMARK_SCENARIOS_V1,
     DEFAULT_REWARD_MODE,
     ENV_IDS,
     SCENARIOS,
+    SCENARIOS_V1,
     env_id,
     register_envs,
     scenario_kwargs,
@@ -48,13 +54,16 @@ register_envs()
 
 __all__ = [
     "BENCHMARK_SCENARIOS",
+    "BENCHMARK_SCENARIOS_V1",
     "DEFAULT_REWARD_MODE",
     "ENV_IDS",
     "HEURISTICS",
     "MAX_OPEN_ORDERS",
     "MAX_ROBOTS",
     "ROBOT_FEATS",
+    "RolloutPolicy",
     "SCENARIOS",
+    "SCENARIOS_V1",
     "TASK_FEATS",
     "WarehouseOperator",
     "WaremaxAllocEnv",

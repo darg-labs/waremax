@@ -45,7 +45,7 @@ Selection rule. A candidate qualifies if (1) the best heuristic beats masked-ran
 | big-mix-due1.5-r9 | 78.4 ± 5.1 | 94.2 ± 2.6 (auction) | 98.5 ± 0.9 | 99.7 ± 0.3 | +15.9 ± 6.3 | +4.3 ± 2.7 | +5.5 ± 2.6 | saturated |
 | big-mix-due1.5-r12 | 40.1 ± 16.9 | 77.9 ± 16.4 (auction) | 78.4 ± 12.1 | 98.9 ± 1.0 | +37.7 ± 13.8 | +0.5 ± 11.3 | +21.0 ± 15.6 | rollout not above best heuristic |
 | big-mix-due1-r9 | 48.3 ± 6.9 | 82.9 ± 4.3 (auction) | 87.6 ± 3.7 | 95.0 ± 1.8 | +34.6 ± 6.6 | +4.6 ± 3.5 | +12.0 ± 2.8 | **selected** |
-| big-mix-due1-r12 | 22.7 ± 10.4 | 60.9 ± 16.6 (auction) | 61.1 ± 10.1 | 87.8 ± 4.9 | +38.1 ± 14.3 | +0.2 ± 11.1 | +26.9 ± 13.1 | rollout not above best heuristic |
+| big-mix-due1-r12 | 22.7 ± 10.4 | 60.9 ± 16.6 (auction) | 61.1 ± 10.1 | 87.8 ± 4.9 | +38.1 ± 14.3 | +0.2 ± 11.1 | +26.9 ± 13.1 | **selected** by the amendment (rollout not above best heuristic) |
 
 Reference: the v0 benchmark scenarios through the same phases (never selected).
 
@@ -56,7 +56,7 @@ Reference: the v0 benchmark scenarios through the same phases (never selected).
 | v0-PeakTight | 99.4 ± 0.9 | 99.4 ± 1.4 (round_robin) | 100.0 ± 0.0 | 100.0 ± 0.0 | -0.0 ± 1.0 | +0.6 ± 1.4 | +0.6 ± 1.4 |
 | v0-Congested | 56.7 ± 18.5 | 58.3 ± 17.6 (round_robin) | 62.6 ± 16.8 | 69.7 ± 17.9 | +1.7 ± 7.9 | +4.3 ± 5.8 | +11.4 ± 12.2 |
 
-Abandoned (overloaded: 10,000-40,000 decisions per episode, rollout infeasible; screen stopped part-way): rows in the CSV, not evaluated.
+Abandoned (overloaded: thousands to tens of thousands of decisions per episode, too many for rollout; screen stopped after 22 episodes): rows in the CSV, not evaluated.
 
 | candidate | episodes screened | decisions per episode (min–max) |
 |---|---|---|

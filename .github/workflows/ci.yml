@@ -74,6 +74,11 @@ jobs:
           python examples/python/quickstart.py
           PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/smoke_test.py
           PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/benchmark.py --seeds 2 --jobs 4 --out-dir /tmp/bench
+      - name: v1 benchmark smoke (rollout with a tiny horizon)
+        run: |
+          . .venv/bin/activate
+          PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/benchmark.py --version 1 --seeds 1 --jobs 4 \
+            --policies random_masked,auction,rollout:auction:1:20:2 --out-dir /tmp/bench-v1
 
   llm-integrations:
     name: LLM-agent integrations (OpenEnv, TRL contract)

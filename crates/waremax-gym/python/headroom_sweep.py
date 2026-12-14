@@ -106,9 +106,9 @@ CANDIDATES = candidates()
 #
 # First attempt (abandoned): the `big` layout at higher loads, 15 and 18
 # orders/min. Those runs are overloaded: pending tasks pile up and every
-# dispatch round re-offers each of them, so an episode has 10,000-40,000
-# decisions (against about 1,000 at 12/min) and rollout is out of reach. The
-# screen was stopped part-way; its rows stay in the CSV and the report lists
+# dispatch round re-offers each of them, so the 22 episodes screened (all of
+# big-uni-due2-r15) had 3,000-43,000 decisions each, too many for rollout.
+# The screen was stopped there; its rows stay in the CSV and the report lists
 # these candidates as abandoned.
 #
 # Second attempt: the `big` layout at the same loads with tighter due times
@@ -118,8 +118,8 @@ CANDIDATES = candidates()
 # (1) on the screen (rollout cannot make them qualify).
 ABANDONED = candidates(
     {"big": (LAYOUTS["big"][0], (15.0, 18.0))}, SPEEDS, ORDERS)
-ABANDONED_REASON = ("overloaded: 10,000-40,000 decisions per episode, rollout infeasible; "
-                    "screen stopped part-way")
+ABANDONED_REASON = ("overloaded: thousands to tens of thousands of decisions per episode, "
+                    "too many for rollout; screen stopped after 22 episodes")
 STAGE2 = candidates(
     {"big": LAYOUTS["big"]}, SPEEDS,
     {"due1.5": dict(due_time_minutes=1.5), "due1": dict(due_time_minutes=1.0)})
@@ -369,8 +369,12 @@ def report(rows: list[dict]) -> str:
         m = s["means"]
         ok, why = qualifies(s)
         cell = lambda p: f"{m[p][0]:.1f} ± {m[p][1]:.1f}" if p in m else "n/a"  # noqa: E731
-        verdict = ("**selected**" if s["candidate"] in names else "qualifies") if ok else \
-            "; ".join(why)
+        if ok:
+            verdict = "**selected**" if s["candidate"] in names else "qualifies"
+        elif s["candidate"] in names:
+            verdict = "**selected** by the amendment (" + "; ".join(why) + ")"
+        else:
+            verdict = "; ".join(why)
         out.append(
             f"| {s['candidate']} | {cell('random_masked')} | {cell(s['base'])} ({s['base']}) "
             f"| {cell(s['causal'])} | {cell(s['oracle'])} | {fmt(s['best_vs_random'])} "

@@ -10,14 +10,14 @@
 [![Gymnasium](https://img.shields.io/badge/gymnasium-env-9cf.svg?style=flat-square)](https://gymnasium.farama.org/)
 [![Status](https://img.shields.io/badge/status-research-yellow.svg?style=flat-square)](#research)
 
-[Website](https://waremax.skelfresearch.com) ·
+[Documentation](https://docs.skelfresearch.com/waremax/) ·
 [Getting Started](#getting-started) ·
 [RL Quickstart](#reinforcement-learning-quickstart) ·
 [Research](#research) ·
 [Concepts](#concepts) ·
 [FAQ](#faq) ·
 [Cite](#citation) ·
-[Skelf Research](https://skelfresearch.com)
+[Skelf Labs](https://github.com/skelf-labs)
 
 </div>
 
@@ -282,7 +282,7 @@ Yes — it backs an ongoing research effort. See [`docs/`](docs/) for design not
 - [Simulation model](docs/simulation-model.md)
 - [Dispatching policies](docs/dispatching-policies.md)
 - [Roadmap](docs/roadmap.md)
-- [Per-crate API docs](https://docs.rs/waremax) (publish-pending)
+- [Documentation](https://docs.skelfresearch.com/waremax/)
 
 ## Citation
 
@@ -320,12 +320,8 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 
-## Part of Skelf Research
+A public release from [Skelf Labs](https://github.com/skelf-labs), an open-research AI lab based in Scotland.
 
-`waremax` is built by **[Skelf Research](https://skelfresearch.com)** — an independent UK AI research lab publishing production-grade open-source projects.
+[Documentation](https://docs.skelfresearch.com/waremax/)
 
-🌐 [Website](https://waremax.skelfresearch.com) · 📚 [Documentation](https://docs.skelfresearch.com/waremax) · 🔬 [All projects](https://skelfresearch.com/projects) · 🤗 [Hugging Face](https://huggingface.co/skelfresearch)
-
-**Related projects:** [numaperf](https://numaperf.skelfresearch.com) (NUMA-first Rust runtime) · [sigc](https://sigc.skelfresearch.com) (the quant's compiler) · [gpuemu](https://gpuemu.skelfresearch.com) (GPU kernel correctness)
-
-<sub>Released under MIT / Apache-2.0. © Skelf Research Limited.</sub>
+<sub>Released under MIT. © the Skelf Labs contributors.</sub>

@@ -1,13 +1,13 @@
 site_name: Waremax Documentation
 site_description: Warehouse Robot Simulation Framework - Planning and optimization for multi-robot warehouse operations
-site_author: Waremax Team
+site_author: the Skelf Labs contributors
 site_url: https://docs.skelfresearch.com/waremax/
 
 repo_name: skelf-labs/waremax
 edit_uri: edit/main/documentation/docs/
 repo_url: https://github.com/skelf-labs/waremax
 
-copyright: Copyright &copy; 2024-2026 Waremax Team
+copyright: Copyright &copy; 2025-2026 the Skelf Labs contributors. Released under the MIT licence.
 
 theme:
   name: material
@@ -54,7 +54,7 @@ theme:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/waremax/waremax
+      link: https://github.com/skelf-labs/waremax
   generator: false
 
 plugins:

@@ -5,6 +5,13 @@ benchmark scenario over a fixed set of held-out seeds, writes one CSV row per
 (scenario, policy, seed) and a Markdown summary with mean +/- 95% CI
 (Student t over seeds).
 
+``--version 1`` benchmarks the ``-v1`` scenarios instead and adds the rollout
+reference policies (clairvoyant and causal; see ``docs/headroom.md``), paired
+t-tests of every policy against masked-random, and a headroom table. It writes
+``baselines_v1.csv`` / ``baselines_v1.md``:
+
+    PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 16
+
 Every policy is driven through the RL environment (heuristics via
 ``step_heuristic``), so each row also records the episode return under the
 registered default reward (``routed``). Delegating every decision to a
@@ -37,6 +44,10 @@ import numpy as np
 import waremax_gym
 from waremax_gym import BENCHMARK_SCENARIOS, DEFAULT_REWARD_MODE, HEURISTICS, env_id
 from waremax_gym import run_baseline, scenario_kwargs
+from waremax_gym.evaluation import run_episode
+from waremax_gym.scenarios import BENCHMARK_SCENARIOS_V1, ROLLOUT_POLICIES
+from waremax_gym.stats import mean_ci as mean_ci_t
+from waremax_gym.stats import paired_test
 
 RESULTS_DIR = Path(__file__).parent / "results"
 POLICIES = list(HEURISTICS) + ["random_masked"]
@@ -176,6 +187,161 @@ def check_committed(pool, seeds=tuple(range(1000, 1008))) -> str:
     return "\n".join(lines) + "\n"
 
 
+# -- v1 ----------------------------------------------------------------------
+
+FIELDS_V1 = [
+    "scenario", "env_id", "policy", "seed", "decisions", "rollout_decisions", "wall_s",
+    "return_routed", "on_time_pct", "service_level_pct", "p95_lateness_s",
+    "throughput_per_hour", "orders_completed", "orders_late", "orders_open_overdue",
+    "avg_cycle_time_s",
+]
+METRICS_V1 = ["service_level_pct", "on_time_pct", "p95_lateness_s", "throughput_per_hour"]
+
+
+def policies_v1(scenario: str) -> list[str]:
+    return ["random_masked", *HEURISTICS, *ROLLOUT_POLICIES[scenario].values()]
+
+
+def label_v1(scenario: str, policy: str) -> str:
+    for kind, spec in ROLLOUT_POLICIES[scenario].items():
+        if policy == spec:
+            return f"rollout ({kind}) `{spec}`"
+    return policy
+
+
+def run_cell_v1(scenario: str, policy: str, seeds: list[int]) -> list[dict]:
+    kw = scenario_kwargs(scenario)
+    rows = []
+    for seed in seeds:
+        row = run_episode(kw, policy, seed, reward_mode=DEFAULT_REWARD_MODE)
+        rows.append({"scenario": scenario, "env_id": env_id(scenario), **row})
+    return rows
+
+
+def _sl(rows, scenario, policy):
+    sel = sorted((r for r in rows if r["scenario"] == scenario and r["policy"] == policy),
+                 key=lambda r: int(r["seed"]))
+    return [float(r["service_level_pct"]) for r in sel]
+
+
+def _pm(m, ci):
+    return f"{m:.1f} ± {ci:.1f}"
+
+
+def summarize_v1(rows: list[dict], seeds: list[int]) -> str:
+    out = [
+        f"Service level and other KPIs: mean ± 95% CI (Student t) over n = {len(seeds)} seeds "
+        f"({seeds[0]}–{seeds[-1]}). Paired tests: per-seed difference in service level "
+        "(percentage points) against masked-random on the same seeds; two-sided paired t-test. "
+        "W/T/L = seeds where the policy is above / equal to / below masked-random.",
+        "",
+        "## Headroom",
+        "",
+        "Best heuristic = highest mean service level on these seeds. Gaps are paired "
+        "differences in points (mean ± 95% CI).",
+        "",
+        "| scenario | masked-random | best heuristic | rollout (causal) | rollout (oracle) "
+        "| best heuristic − random | causal − random | causal − best heuristic "
+        "| oracle − best heuristic |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for sc in BENCHMARK_SCENARIOS_V1:
+        rnd = _sl(rows, sc, "random_masked")
+        best = max(HEURISTICS, key=lambda h: statistics.fmean(_sl(rows, sc, h)))
+        bh = _sl(rows, sc, best)
+        causal = _sl(rows, sc, ROLLOUT_POLICIES[sc]["causal"])
+        oracle = _sl(rows, sc, ROLLOUT_POLICIES[sc]["oracle"])
+
+        def gap(a, b):
+            t = paired_test(a, b)
+            return f"{t['mean']:+.1f} ± {t['ci']:.1f}"
+
+        out.append(
+            f"| {env_id(sc)} | {_pm(*mean_ci_t(rnd))} | {_pm(*mean_ci_t(bh))} ({best}) "
+            f"| {_pm(*mean_ci_t(causal))} | {_pm(*mean_ci_t(oracle))} | {gap(bh, rnd)} "
+            f"| {gap(causal, rnd)} | {gap(causal, bh)} | {gap(oracle, bh)} |"
+        )
+    for sc in BENCHMARK_SCENARIOS_V1:
+        out += [
+            "",
+            f"## {env_id(sc)}",
+            "",
+            "| policy | service level % | on-time % (completed) | p95 lateness (s) "
+            "| throughput (orders/h) | Δ service level vs random | p | W/T/L |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+        rnd = _sl(rows, sc, "random_masked")
+        for pol in policies_v1(sc):
+            sel = [r for r in rows if r["scenario"] == sc and r["policy"] == pol]
+            cells = [_pm(*mean_ci_t([float(r[m]) for r in sel])) for m in METRICS_V1]
+            if pol == "random_masked":
+                test = "| – | – | – |"
+            else:
+                t = paired_test(_sl(rows, sc, pol), rnd)
+                p = "< 0.001" if t["p"] < 0.001 else f"{t['p']:.3f}"
+                test = (f"| {t['mean']:+.1f} ± {t['ci']:.1f} | {p} "
+                        f"| {t['wins']}/{t['ties']}/{t['losses']} |")
+            out.append(f"| {label_v1(sc, pol)} | " + " | ".join(cells) + " " + test)
+    out += ["", "## Cost of the rollout policies", "",
+            "Wall-clock seconds per episode and rollout decisions (decisions with more than one "
+            "valid action) per episode, mean over seeds. Measured on a shared machine under "
+            "heavy load from other jobs, so read them as rough upper bounds.", "",
+            "| scenario | policy | decisions | rollout decisions | wall s / episode "
+            "| ms / rollout decision |", "|---|---|---|---|---|---|"]
+    for sc in BENCHMARK_SCENARIOS_V1:
+        for kind, spec in ROLLOUT_POLICIES[sc].items():
+            sel = [r for r in rows if r["scenario"] == sc and r["policy"] == spec]
+            dec = statistics.fmean(int(r["decisions"]) for r in sel)
+            rd = statistics.fmean(int(r["rollout_decisions"]) for r in sel)
+            wall = statistics.fmean(float(r["wall_s"]) for r in sel)
+            tot_rd = sum(int(r["rollout_decisions"]) for r in sel)
+            ms = 1000 * sum(float(r["wall_s"]) for r in sel) / max(tot_rd, 1)
+            out.append(f"| {env_id(sc)} | {kind} `{spec}` | {dec:.0f} | {rd:.0f} | {wall:.1f} "
+                       f"| {ms:.0f} |")
+    return "\n".join(out) + "\n"
+
+
+def main_v1(args, seeds, only):
+    cells = [(sc, p) for sc in BENCHMARK_SCENARIOS_V1 for p in (only or policies_v1(sc))]
+    rows = []
+    with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+        # One task per (cell, seed) so slow rollout cells spread over workers.
+        futs = [(sc, p, pool.submit(run_cell_v1, sc, p, [s])) for sc, p in cells for s in seeds]
+        for i, (sc, p, fut) in enumerate(futs):
+            rows.extend(fut.result())
+            if (i + 1) % 50 == 0 or i + 1 == len(futs):
+                print(f"[{i + 1}/{len(futs)}]", flush=True)
+    order = {(sc, p): i for i, (sc, p) in enumerate(cells)}
+    rows.sort(key=lambda r: (order[r["scenario"], r["policy"]], int(r["seed"])))
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = args.out_dir / "baselines_v1.csv"
+    with open(csv_path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS_V1)
+        w.writeheader()
+        w.writerows(rows)
+    md_path = args.out_dir / "baselines_v1.md"
+    if only:
+        print(f"wrote {csv_path} (partial policy set: no summary)")
+        return
+    summary = _meta() + summarize_v1(rows, seeds)
+    md_path.write_text(summary)
+    print(summary)
+    print(f"wrote {csv_path} and {md_path}")
+
+
+def _meta() -> str:
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
+                                text=True, cwd=Path(__file__).parent).stdout.strip()
+    except OSError:
+        commit = "unknown"
+    return (
+        f"Generated {datetime.now(timezone.utc):%Y-%m-%d} by `benchmark.py` at commit "
+        f"`{commit or 'unknown'}` (waremax-gym {waremax_gym.__version__}, Python "
+        f"{platform.python_version()}, {platform.system()} {platform.machine()}).\n\n"
+    )
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=30)
@@ -184,9 +350,18 @@ def main():
     ap.add_argument("--check-committed", action="store_true")
     ap.add_argument("--jobs", type=int, default=1,
                     help="worker processes, one (scenario, policy) cell each; results do not depend on it")
+    ap.add_argument("--version", type=int, choices=(0, 1), default=0,
+                    help="0: the -v0 scenarios and heuristics (default); 1: the -v1 scenarios, "
+                         "including the rollout reference policies")
+    ap.add_argument("--policies", help="v1 only: comma-separated policies to run instead of the "
+                                       "full set, e.g. random_masked,rollout:nearest_robot:1:60:2 "
+                                       "(writes the CSV but no summary)")
     args = ap.parse_args()
 
     seeds = list(range(args.first_seed, args.first_seed + args.seeds))
+    if args.version == 1:
+        only = args.policies.split(",") if args.policies else None
+        return main_v1(args, seeds, only)
     cells = [(scenario, policy) for scenario in BENCHMARK_SCENARIOS for policy in POLICIES]
     rows = []
     pool = ProcessPoolExecutor(max_workers=args.jobs)

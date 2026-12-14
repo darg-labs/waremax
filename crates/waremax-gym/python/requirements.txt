@@ -5,5 +5,5 @@ maturin>=1.7,<2.0
 numpy
 gymnasium>=1.0
 torch
-stable-baselines3>=2.3
+stable-baselines3>=2.9.2
 sb3-contrib>=2.3

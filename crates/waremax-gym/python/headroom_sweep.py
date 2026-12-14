@@ -509,6 +509,8 @@ def report_hard(rows: list[dict]) -> str:
         b = band(m[s["base"]][0])
         if ok:
             verdict = "**selected**" if s["candidate"] in names else f"qualifies ({b} band)"
+        elif b != "hard" and s["causal"] not in m:
+            verdict = f"{b} band, not selectable here; " + "; ".join(why)
         else:
             verdict = "; ".join(why)
         out.append(

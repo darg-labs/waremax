@@ -8,7 +8,7 @@ This guide covers how to install Waremax on your system.
 
 | Requirement | Minimum | Recommended |
 |-------------|---------|-------------|
-| **Rust** | 1.70+ | Latest stable |
+| **Rust** | 1.89+ | Latest stable |
 | **Memory** | 4 GB | 8+ GB |
 | **Disk** | 500 MB | 1+ GB |
 | **OS** | Linux, macOS, Windows | Linux |

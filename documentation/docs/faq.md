@@ -35,7 +35,7 @@ Validate against real data when possible.
 
 ### What are the system requirements?
 
-- Rust 1.70 or later (for building from source)
+- Rust 1.89 or later (for building from source)
 - Any modern OS (Linux, macOS, Windows)
 - 4GB RAM minimum (more for large simulations)
 

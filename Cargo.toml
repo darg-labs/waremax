@@ -23,6 +23,8 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/skelf-labs/waremax"
+# Verified in CI (the msrv job runs `cargo check` on this toolchain).
+rust-version = "1.89"
 
 [workspace.dependencies]
 # Serialization
@@ -76,6 +78,7 @@ waremax-statemachine = { version = "0.1.0", path = "crates/waremax-statemachine"
 name = "waremax"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 
 [[bin]]
 name = "waremax"

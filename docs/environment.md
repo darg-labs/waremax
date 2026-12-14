@@ -54,7 +54,7 @@ consecutive decisions varies.
 (`robot_speeds=[0.5, 2.0]`), `consider_busy_robots=True` (so `auction` and
 `workload_balanced` also weigh busy robots), and `observation_version=1`
 ([v1 layout](#observation-space)). The v1 scenarios were selected by a
-pre-registered rule from a sweep of 40 candidates
+documented rule (amended once, after the sweep) from a sweep of 40 candidates
 ([`headroom.md`](headroom.md)); their measured baselines are in
 [`baselines.md`](baselines.md#v1-baselines). For new work, report the v1
 scenarios.

@@ -13,10 +13,10 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use waremax_config::{DueTimeConfig, ScenarioConfig};
+use waremax_config::{DueTimeConfig, ScenarioConfig, UrgentOrdersConfig};
 use waremax_rl::{
-    ActionMsg, DecisionContext, Heuristic, RewardConfig, RewardMode, RlEnv, StepInfo,
-    MAX_OPEN_ORDERS, MAX_ROBOTS, ROBOT_FEATS, TASK_FEATS,
+    ActionMsg, DecisionContext, EnvSnapshot, Heuristic, RewardConfig, RewardMode, RlEnv,
+    RolloutConfig, SnapshotError, StepInfo, MAX_OPEN_ORDERS, MAX_ROBOTS, ROBOT_FEATS, TASK_FEATS,
 };
 use waremax_testing::presets::ScenarioPreset;
 use waremax_testing::runner::run_simulation_from_config;
@@ -57,6 +57,7 @@ fn build_scenario(
     congestion_weight: Option<f64>,
     smart_bins: Option<bool>,
     inventory_skus: Option<u32>,
+    extra: &ExtraKnobs,
 ) -> PyResult<ScenarioConfig> {
     let mut scenario = match scenario_path {
         Some(path) => ScenarioConfig::from_file(&path)
@@ -100,13 +101,103 @@ fn build_scenario(
     if let Some(n) = inventory_skus {
         scenario.policies.inventory_skus = Some(n);
     }
+    extra.apply(&mut scenario)?;
     Ok(scenario)
+}
+
+/// Scenario knobs added for the `-v1` scenarios. All default to "unchanged".
+#[derive(Default)]
+struct ExtraKnobs {
+    robot_speeds: Option<Vec<f64>>,
+    urgent_fraction: Option<f64>,
+    urgent_due_minutes: Option<f64>,
+    consider_busy_robots: Option<bool>,
+    priority_policy: Option<String>,
+}
+
+impl ExtraKnobs {
+    fn apply(&self, scenario: &mut ScenarioConfig) -> PyResult<()> {
+        if let Some(speeds) = &self.robot_speeds {
+            if speeds.is_empty() || speeds.iter().any(|v| v.is_nan() || *v <= 0.0) {
+                return Err(PyValueError::new_err(
+                    "robot_speeds must be a non-empty list of positive speeds (m/s)",
+                ));
+            }
+            scenario.robots.speed_profile = Some(speeds.clone());
+        }
+        match (self.urgent_fraction, self.urgent_due_minutes) {
+            (None, None) => {}
+            (Some(fraction), Some(due_minutes)) => {
+                if !(0.0..=1.0).contains(&fraction) || due_minutes <= 0.0 {
+                    return Err(PyValueError::new_err(
+                        "urgent_fraction must be in [0, 1] and urgent_due_minutes positive",
+                    ));
+                }
+                scenario.orders.urgent = Some(UrgentOrdersConfig {
+                    fraction,
+                    due_minutes,
+                });
+            }
+            _ => {
+                return Err(PyValueError::new_err(
+                    "urgent_fraction and urgent_due_minutes must be given together",
+                ))
+            }
+        }
+        if let Some(b) = self.consider_busy_robots {
+            scenario.policies.task_allocation.consider_busy = b;
+        }
+        if let Some(p) = &self.priority_policy {
+            if !["strict_priority", "fifo", "due_time"].contains(&p.as_str()) {
+                return Err(PyValueError::new_err(format!(
+                    "unknown priority_policy '{p}' (strict_priority, fifo, due_time)"
+                )));
+            }
+            scenario.policies.priority.priority_type = p.clone();
+        }
+        Ok(())
+    }
 }
 
 /// (robot_feats, action_mask, task_feats, reward, done, info) returned by `step`.
 type StepResult = (Vec<f32>, Vec<bool>, Vec<f32>, f32, bool, Py<PyDict>);
 /// (robot_feats, action_mask, task_feats, info) returned by `reset`.
 type ResetResult = (Vec<f32>, Vec<bool>, Vec<f32>, Py<PyDict>);
+
+fn snapshot_err(e: SnapshotError) -> PyErr {
+    PyValueError::new_err(e.to_string())
+}
+
+fn heuristic(name: &str) -> PyResult<Heuristic> {
+    Heuristic::from_name(name)
+        .ok_or_else(|| PyValueError::new_err(format!("unknown heuristic '{name}'")))
+}
+
+/// The full state of an episode at one decision (see `WaremaxEnv.snapshot`).
+/// Opaque; pass it to `WaremaxEnv.restore`.
+#[pyclass(module = "waremax_gym._native")]
+struct Snapshot {
+    inner: EnvSnapshot,
+}
+
+#[pymethods]
+impl Snapshot {
+    /// Simulated time of the snapshotted decision, seconds.
+    #[getter]
+    fn sim_time_s(&self) -> f64 {
+        self.inner.decision_time_s()
+    }
+    /// Seed of the episode the snapshot was taken from.
+    #[getter]
+    fn seed(&self) -> u64 {
+        self.inner.seed()
+    }
+    /// Number of valid actions at the snapshotted decision.
+    #[getter]
+    fn num_candidates(&self) -> usize {
+        self.inner.num_candidates()
+    }
+}
 
 /// A Gym-style environment over one waremax scenario (task-allocation control).
 #[pyclass]
@@ -119,7 +210,7 @@ struct WaremaxEnv {
 #[pymethods]
 impl WaremaxEnv {
     #[new]
-    #[pyo3(signature = (preset=None, scenario_path=None, duration_minutes=None, warmup_minutes=None, reward_mode=None, due_time_minutes=None, n_robots=None, order_rate=None, node_capacity=None, edge_capacity=None, congestion_weight=None, smart_bins=None, inventory_skus=None))]
+    #[pyo3(signature = (preset=None, scenario_path=None, duration_minutes=None, warmup_minutes=None, reward_mode=None, due_time_minutes=None, n_robots=None, order_rate=None, node_capacity=None, edge_capacity=None, congestion_weight=None, smart_bins=None, inventory_skus=None, robot_speeds=None, urgent_fraction=None, urgent_due_minutes=None, consider_busy_robots=None, priority_policy=None, snapshots=false))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         preset: Option<String>,
@@ -135,7 +226,20 @@ impl WaremaxEnv {
         congestion_weight: Option<f64>,
         smart_bins: Option<bool>,
         inventory_skus: Option<u32>,
+        robot_speeds: Option<Vec<f64>>,
+        urgent_fraction: Option<f64>,
+        urgent_due_minutes: Option<f64>,
+        consider_busy_robots: Option<bool>,
+        priority_policy: Option<String>,
+        snapshots: bool,
     ) -> PyResult<Self> {
+        let extra = ExtraKnobs {
+            robot_speeds,
+            urgent_fraction,
+            urgent_due_minutes,
+            consider_busy_robots,
+            priority_policy,
+        };
         let scenario = build_scenario(
             preset,
             scenario_path,
@@ -149,6 +253,7 @@ impl WaremaxEnv {
             congestion_weight,
             smart_bins,
             inventory_skus,
+            &extra,
         )?;
         if scenario.robots.count as usize > MAX_ROBOTS {
             return Err(PyValueError::new_err(format!(
@@ -166,7 +271,7 @@ impl WaremaxEnv {
             ..RewardConfig::default()
         };
         Ok(Self {
-            env: RlEnv::new(scenario, reward_cfg),
+            env: RlEnv::new(scenario, reward_cfg).with_snapshots(snapshots),
             context: None,
         })
     }
@@ -214,8 +319,7 @@ impl WaremaxEnv {
     /// `auction`, `workload_balanced`) make the current decision. Same return
     /// value as `step`.
     fn step_heuristic(&mut self, py: Python<'_>, name: &str) -> PyResult<StepResult> {
-        let h = Heuristic::from_name(name)
-            .ok_or_else(|| PyValueError::new_err(format!("unknown heuristic '{name}'")))?;
+        let h = heuristic(name)?;
         self.step_msg(py, ActionMsg::Heuristic(h))
     }
 
@@ -223,6 +327,64 @@ impl WaremaxEnv {
     #[getter]
     fn done(&self) -> bool {
         self.env.is_done()
+    }
+
+    /// Whether this env keeps the copies that `snapshot` and `rollout` need.
+    #[getter]
+    fn snapshots(&self) -> bool {
+        self.env.snapshots_enabled()
+    }
+
+    /// Snapshot of the episode at the decision awaiting an action. Requires
+    /// `snapshots=True`. Restoring it and applying the same actions reproduces
+    /// the continuation exactly.
+    fn snapshot(&self, py: Python<'_>) -> PyResult<Snapshot> {
+        let inner = py.detach(|| self.env.snapshot()).map_err(snapshot_err)?;
+        Ok(Snapshot { inner })
+    }
+
+    /// End the current episode and continue from `snapshot` instead. Returns
+    /// (robot_feats, action_mask, task_feats, info) like `reset`. The snapshot
+    /// can be restored any number of times, into this or another env with the
+    /// same reward mode.
+    fn restore(&mut self, py: Python<'_>, snapshot: &Snapshot) -> PyResult<ResetResult> {
+        let (obs, info) = py
+            .detach(|| self.env.restore(&snapshot.inner))
+            .map_err(snapshot_err)?;
+        let done = self.env.is_done();
+        self.context = (!done).then_some(obs.context);
+        let d = step_info_to_dict(py, &info)?;
+        d.bind(py).set_item("done", done)?;
+        Ok((obs.robot_feats, obs.action_mask, obs.task_feats, d))
+    }
+
+    /// Rollout values of every valid action at the current decision. For each
+    /// candidate `i` the simulator is copied, action `i` is applied and `base`
+    /// plays every later decision; the value is the service level at
+    /// `horizon_s` simulated seconds later (or at the end of the episode if
+    /// `horizon_s` is None). `samples=0` uses the episode's true future order
+    /// stream (clairvoyant); `samples=k` averages over `k` futures resampled
+    /// with `sample_seed`. Returns (values, base_value, base_action): base_value
+    /// is the value of delegating the decision to `base` (`step_heuristic`),
+    /// and base_action the candidate `base` would choose (None if none).
+    /// Requires `snapshots=True`.
+    #[pyo3(signature = (base="nearest_robot", horizon_s=None, samples=0, sample_seed=0))]
+    fn rollout(
+        &self,
+        py: Python<'_>,
+        base: &str,
+        horizon_s: Option<f64>,
+        samples: u32,
+        sample_seed: u64,
+    ) -> PyResult<(Vec<f64>, f64, Option<usize>)> {
+        let cfg = RolloutConfig {
+            base: heuristic(base)?,
+            horizon_s,
+            samples,
+            sample_seed,
+        };
+        let r = py.detach(|| self.env.rollout(&cfg)).map_err(snapshot_err)?;
+        Ok((r.scores, r.base_score, r.base_action))
     }
 
     /// Raw context of the decision awaiting an action, as a dict (None when no
@@ -322,7 +484,7 @@ fn step_info_to_dict(py: Python<'_>, info: &StepInfo) -> PyResult<Py<PyDict>> {
 /// full report as JSON. Used by the baseline-comparison harness so heuristics
 /// and the RL agent are evaluated on identical conditions.
 #[pyfunction]
-#[pyo3(signature = (alloc_type, preset=None, scenario_path=None, seed=0, duration_minutes=None, warmup_minutes=None, due_time_minutes=None, n_robots=None, order_rate=None, node_capacity=None, edge_capacity=None, congestion_weight=None, smart_bins=None, inventory_skus=None))]
+#[pyo3(signature = (alloc_type, preset=None, scenario_path=None, seed=0, duration_minutes=None, warmup_minutes=None, due_time_minutes=None, n_robots=None, order_rate=None, node_capacity=None, edge_capacity=None, congestion_weight=None, smart_bins=None, inventory_skus=None, robot_speeds=None, urgent_fraction=None, urgent_due_minutes=None, consider_busy_robots=None, priority_policy=None))]
 #[allow(clippy::too_many_arguments)]
 fn run_baseline(
     py: Python<'_>,
@@ -340,7 +502,19 @@ fn run_baseline(
     congestion_weight: Option<f64>,
     smart_bins: Option<bool>,
     inventory_skus: Option<u32>,
+    robot_speeds: Option<Vec<f64>>,
+    urgent_fraction: Option<f64>,
+    urgent_due_minutes: Option<f64>,
+    consider_busy_robots: Option<bool>,
+    priority_policy: Option<String>,
 ) -> PyResult<String> {
+    let extra = ExtraKnobs {
+        robot_speeds,
+        urgent_fraction,
+        urgent_due_minutes,
+        consider_busy_robots,
+        priority_policy,
+    };
     let mut scenario = build_scenario(
         preset,
         scenario_path,
@@ -354,6 +528,7 @@ fn run_baseline(
         congestion_weight,
         smart_bins,
         inventory_skus,
+        &extra,
     )?;
     scenario.seed = seed;
     scenario.policies.task_allocation.alloc_type = alloc_type;
@@ -366,6 +541,7 @@ fn run_baseline(
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<WaremaxEnv>()?;
+    m.add_class::<Snapshot>()?;
     m.add_function(wrap_pyfunction!(run_baseline, m)?)?;
     m.add(
         "HEURISTICS",

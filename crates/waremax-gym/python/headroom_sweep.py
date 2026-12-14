@@ -19,6 +19,10 @@ every phase is kept in the CSV, so the selection can be audited.
     PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/headroom_sweep.py screen --jobs 16
     PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/headroom_sweep.py rollout --jobs 16
     PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/headroom_sweep.py select
+
+``--stage hard`` runs the same phases on the stage-3 candidates (:data:`HARD`),
+which target the hard band the v1 sweep left empty, and writes
+``headroom_sweep_hard.{csv,md}``.
 """
 
 from __future__ import annotations
@@ -37,6 +41,10 @@ from waremax_gym.stats import mean_ci
 RESULTS_DIR = Path(__file__).parent / "results"
 CSV_PATH = RESULTS_DIR / "headroom_sweep_v1.csv"
 MD_PATH = RESULTS_DIR / "headroom_sweep_v1.md"
+# The hard-band stage (``--stage hard``) keeps its own files, so the v1 sweep
+# and its selection are untouched by it.
+HARD_CSV_PATH = RESULTS_DIR / "headroom_sweep_hard.csv"
+HARD_MD_PATH = RESULTS_DIR / "headroom_sweep_hard.md"
 SEEDS = list(range(2000, 2010))
 SCREEN_POLICIES = ["random_masked", *HEURISTICS]
 # Rollout reference policies (see waremax_gym.evaluation for the spec format):
@@ -130,6 +138,39 @@ CANDIDATES.update(STAGE2)
 REFERENCE = {f"v0-{name}": scenario_kwargs(name) for name in BENCHMARK_SCENARIOS}
 CANDIDATES.update(REFERENCE)
 
+# -- hard band (stage 3) --------------------------------------------------------
+#
+# The v1 sweep left the hard band (best heuristic < 50%) empty: no candidate
+# there met criteria (1)-(4). Stage 3 is a separate sweep that tries to fill it
+# under the same rule. The candidate grid, the feasibility limit and the
+# selection below were fixed before its screen was run; the only earlier run
+# was one `auction` episode of the `xl` layout at 12 orders/min, due in 1 min,
+# on seed 3000 (outside the selection and benchmark seeds), to check that the
+# layout builds and is not overloaded (1,974 decisions).
+#
+#   big  the v1 layout (peak_hours grid, 40 robots) with mixed speeds and
+#        tighter due times than v1: every order due 0.75 or 0.5 min after
+#        arrival, at 9 or 12 orders/min
+#   xl   a larger layout: the `high_load` preset (20x20 grid, 10 pick stations),
+#        64 robots (the observation's limit) alternating 0.5 / 2.0 m/s, 12 min,
+#        every order due 1 or 0.75 min after arrival, at 12 or 15 orders/min
+XL_LAYOUT = dict(preset="high_load", duration_minutes=12.0, n_robots=64)
+HARD = {
+    **candidates({"big": LAYOUTS["big"]}, {"mix": SPEEDS["mix"]},
+                 {"due0.75": dict(due_time_minutes=0.75), "due0.5": dict(due_time_minutes=0.5)}),
+    **candidates({"xl": (XL_LAYOUT, (12.0, 15.0))}, {"mix": SPEEDS["mix"]},
+                 {"due1": dict(due_time_minutes=1.0), "due0.75": dict(due_time_minutes=0.75)}),
+}
+#: Rollout is skipped for a stage-3 candidate whose best heuristic averages more
+#: than this many decisions per episode on the screen (too costly to roll out;
+#: MixedFleetTightPeak-v1, the most expensive v1 scenario, averages about 4,500).
+HARD_MAX_DECISIONS = 6000
+#: Stage 3 selects at most this many scenarios, all from the hard band.
+HARD_MAX_SELECTED = 3
+
+#: Every candidate of every stage, by name (names are unique across stages).
+ALL_CANDIDATES = {**CANDIDATES, **HARD}
+
 FIELDS = ["candidate", "policy", "seed", "decisions", "rollout_decisions", "wall_s",
           "return_routed", "on_time_pct", "service_level_pct", "p95_lateness_s",
           "throughput_per_hour", "orders_completed", "orders_late", "orders_open_overdue",
@@ -155,26 +196,26 @@ def paired(rows, cand, a, b) -> tuple[float, float, int]:
 # -- phases --------------------------------------------------------------------
 
 
-def load_rows() -> list[dict]:
-    if not CSV_PATH.exists():
+def load_rows(path: Path = CSV_PATH) -> list[dict]:
+    if not path.exists():
         return []
-    return list(csv.DictReader(open(CSV_PATH)))
+    return list(csv.DictReader(open(path)))
 
 
 def _job(cand: str, policy: str, seed: int) -> dict:
-    row = run_episode(CANDIDATES[cand], policy, seed)
+    row = run_episode(ALL_CANDIDATES[cand], policy, seed)
     return {"candidate": cand, **row}
 
 
-def run_jobs(jobs: list[tuple[str, str, int]], workers: int) -> None:
-    done = {(r["candidate"], r["policy"], int(r["seed"])) for r in load_rows()}
+def run_jobs(jobs: list[tuple[str, str, int]], workers: int, path: Path = CSV_PATH) -> None:
+    done = {(r["candidate"], r["policy"], int(r["seed"])) for r in load_rows(path)}
     todo = [j for j in jobs if j not in done]
-    print(f"{len(todo)} episodes to run ({len(jobs) - len(todo)} already in {CSV_PATH.name})")
+    print(f"{len(todo)} episodes to run ({len(jobs) - len(todo)} already in {path.name})")
     if not todo:
         return
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    new_file = not CSV_PATH.exists()
-    with open(CSV_PATH, "a", newline="") as f, ProcessPoolExecutor(workers) as pool:
+    new_file = not path.exists()
+    with open(path, "a", newline="") as f, ProcessPoolExecutor(workers) as pool:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         if new_file:
             w.writeheader()
@@ -408,21 +449,102 @@ def report(rows: list[dict]) -> str:
     return "\n".join(out) + "\n"
 
 
+def select_hard(stats: list[dict]) -> list[dict]:
+    """Stage 3: the v1 rule (criteria (1)-(4), no amendment) restricted to the hard
+    band. The qualifying hard candidate with the largest causal - best-heuristic
+    gap first, then the next largest gaps up to HARD_MAX_SELECTED, at most two per
+    layout."""
+    gap = lambda s: s["causal_vs_best"][0]  # noqa: E731
+    ok = [s for s in stats if qualifies(s)[0] and band(s["means"][s["base"]][0]) == "hard"]
+    chosen = []
+    for s in sorted(ok, key=gap, reverse=True):
+        if len(chosen) >= HARD_MAX_SELECTED:
+            break
+        if sum(_layout(c) == _layout(s) for c in chosen) >= 2:
+            continue
+        chosen.append(s)
+    return chosen
+
+
+def mean_decisions(rows: list[dict], cand: str, policy: str) -> float:
+    xs = [int(r["decisions"]) for r in rows if r["candidate"] == cand and r["policy"] == policy]
+    return statistics.fmean(xs) if xs else float("nan")
+
+
+def report_hard(rows: list[dict]) -> str:
+    stats = [s for s in (candidate_stats(rows, c) for c in HARD) if s]
+    chosen = select_hard(stats)
+    names = {s["candidate"] for s in chosen}
+    out = [
+        "# Hard-band headroom sweep (stage 3)",
+        "",
+        f"Selection seeds {SEEDS[0]}–{SEEDS[-1]} (n = {len(SEEDS)}), disjoint from the benchmark "
+        "seeds. Service level %, mean ± 95% CI; differences are paired by seed, in points. "
+        f"`base` is the candidate's best heuristic; rollout is one-step rollout over it with a "
+        f"{HORIZON_S} s look-ahead and at most {TOP} candidates per decision, `oracle` on the "
+        f"true future, `causal` averaged over {FUTURES} resampled futures. Raw rows: "
+        "`headroom_sweep_hard.csv`. Generated by `headroom_sweep.py select --stage hard`.",
+        "",
+        "Selection rule: the v1 rule without the amendment. A candidate qualifies if (1) the "
+        "best heuristic beats masked-random, (2) the causal rollout beats the best heuristic, "
+        "both as paired differences whose 95% CI excludes 0, (3) it is not saturated (best "
+        "heuristic ≤ 95%, causal rollout ≤ 97%) and (4) masked-random is not collapsed "
+        "(≥ 10%). This stage selects only from the hard band (best heuristic < 50%): the "
+        "qualifying candidate with the largest causal − best-heuristic gap, then the next "
+        f"largest gaps, up to {HARD_MAX_SELECTED} and at most two per layout. Rollouts were "
+        "skipped for candidates that already failed (1) or (4), were saturated on the screen, "
+        f"or whose best heuristic averaged more than {HARD_MAX_DECISIONS:,} decisions per "
+        "episode; they cannot qualify (or were too costly to roll out).",
+        "",
+        "| candidate | random | best heuristic (base) | rollout causal | rollout oracle "
+        "| base − random | causal − base | oracle − base | base decisions / episode "
+        "| verdict |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for s in stats:
+        m = s["means"]
+        ok, why = qualifies(s)
+        cell = lambda p: f"{m[p][0]:.1f} ± {m[p][1]:.1f}" if p in m else "n/a"  # noqa: E731
+        b = band(m[s["base"]][0])
+        if ok:
+            verdict = "**selected**" if s["candidate"] in names else f"qualifies ({b} band)"
+        else:
+            verdict = "; ".join(why)
+        out.append(
+            f"| {s['candidate']} | {cell('random_masked')} | {cell(s['base'])} ({s['base']}) "
+            f"| {cell(s['causal'])} | {cell(s['oracle'])} | {fmt(s['best_vs_random'])} "
+            f"| {fmt(s['causal_vs_best'])} | {fmt(s['oracle_vs_best'])} "
+            f"| {mean_decisions(rows, s['candidate'], s['base']):,.0f} | {verdict} |"
+        )
+    out += ["", "Selected (hard band):", ""]
+    if not chosen:
+        out.append("None: no candidate in the hard band meets criteria (1)–(4).")
+    for s in chosen:
+        out.append(f"- `{s['candidate']}`: {HARD[s['candidate']]}")
+    return "\n".join(out) + "\n"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("phase", choices=["screen", "rollout", "select"])
+    ap.add_argument("--stage", choices=["v1", "hard"], default="v1",
+                    help="v1: the sweep behind the -v1 scenarios (default); hard: stage 3, "
+                         "the hard-band sweep (own CSV and report)")
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--only", nargs="*", help="restrict to these candidates")
     ap.add_argument("--kind", choices=["both", "oracle", "causal"], default="both",
                     help="rollout phase: which rollout policies to run")
     ap.add_argument("--require-separation", action="store_true",
-                    help="rollout phase: skip candidates that already fail criterion (1)")
+                    help="rollout phase: skip candidates that already fail criterion (1) or (4)")
     args = ap.parse_args()
-    cands = args.only or list(CANDIDATES)
+    hard = args.stage == "hard"
+    path = HARD_CSV_PATH if hard else CSV_PATH
+    cands = args.only or list(HARD if hard else CANDIDATES)
     if args.phase == "screen":
-        run_jobs([(c, p, s) for c in cands for p in SCREEN_POLICIES for s in SEEDS], args.jobs)
+        run_jobs([(c, p, s) for c in cands for p in SCREEN_POLICIES for s in SEEDS], args.jobs,
+                 path)
     elif args.phase == "rollout":
-        rows = load_rows()
+        rows = load_rows(path)
         jobs = []
         for c in cands:
             base = best_heuristic(rows, c)
@@ -435,13 +557,23 @@ def main():
                     not excludes_zero_pos(paired(rows, c, base, "random_masked")):
                 print(f"skip {c}: best heuristic not above random (criterion 1)")
                 continue
+            rnd = statistics.fmean(float(r["service_level_pct"]) for r in rows
+                                   if r["candidate"] == c and r["policy"] == "random_masked")
+            if c not in REFERENCE and args.require_separation and rnd < 10.0:
+                print(f"skip {c}: masked-random at {rnd:.1f}% (collapsed, criterion 4)")
+                continue
+            dec = mean_decisions(rows, c, base)
+            if hard and dec > HARD_MAX_DECISIONS:
+                print(f"skip {c}: {base} averages {dec:,.0f} decisions per episode "
+                      f"(> {HARD_MAX_DECISIONS:,})")
+                continue
             specs = rollout_policies(rows, c)
             specs = {"both": specs, "oracle": specs[:1], "causal": specs[1:]}[args.kind]
             jobs += [(c, p, s) for p in specs for s in SEEDS]
-        run_jobs(jobs, args.jobs)
+        run_jobs(jobs, args.jobs, path)
     else:
-        text = report(load_rows())
-        MD_PATH.write_text(text)
+        text = report_hard(load_rows(path)) if hard else report(load_rows(path))
+        (HARD_MD_PATH if hard else MD_PATH).write_text(text)
         print(text)
 
 

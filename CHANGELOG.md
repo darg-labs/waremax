@@ -18,7 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `integrations/llm_baseline`: a harness that drives the operator tool
   interface with any OpenAI-compatible chat endpoint (temperature 0, committed
   prompt), with tool-call validity accounting and scripted baselines; tested in
-  CI against a fake endpoint. See `docs/llm-agents.md`.
+  CI against a fake endpoint. A first result, reported as a floor:
+  Qwen2.5-3B-Instruct (Q4_K_M) on MixedFleetUrgent-v1 and MixedFleetTight-v1,
+  seeds 1000–1009, first 10 decisions (`results/llm_v1.{csv,jsonl,md}`). See
+  `docs/llm-agents.md`.
 - `-v1` Gymnasium IDs: scenarios selected for dispatching headroom by an
   auditable sweep (`headroom_sweep.py`, `results/headroom_sweep_v1.{csv,md}`),
   with the v1 observation layout (robot speed, estimated travel time, a finer

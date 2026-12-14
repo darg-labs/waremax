@@ -5,6 +5,7 @@ use waremax_core::{SimTime, TaskId};
 use waremax_entities::TaskType;
 
 /// Strict priority: pick > replen > putaway
+#[derive(Clone)]
 pub struct StrictPriorityPolicy;
 
 impl StrictPriorityPolicy {
@@ -28,6 +29,10 @@ impl Default for StrictPriorityPolicy {
 }
 
 impl PriorityPolicy for StrictPriorityPolicy {
+    fn clone_box(&self) -> Option<Box<dyn PriorityPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn prioritize(&self, ctx: &PolicyContext, tasks: &mut [TaskId]) {
         tasks.sort_by_key(|t| {
             ctx.tasks
@@ -43,6 +48,7 @@ impl PriorityPolicy for StrictPriorityPolicy {
 }
 
 /// First-in-first-out priority by task creation time
+#[derive(Clone)]
 pub struct FifoPolicy;
 
 impl FifoPolicy {
@@ -58,6 +64,10 @@ impl Default for FifoPolicy {
 }
 
 impl PriorityPolicy for FifoPolicy {
+    fn clone_box(&self) -> Option<Box<dyn PriorityPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn prioritize(&self, ctx: &PolicyContext, tasks: &mut [TaskId]) {
         tasks.sort_by(|a, b| {
             let time_a = ctx
@@ -82,6 +92,7 @@ impl PriorityPolicy for FifoPolicy {
 }
 
 /// Prioritizes tasks from orders with nearest due time (earliest due first)
+#[derive(Clone)]
 pub struct DueTimePolicy;
 
 impl DueTimePolicy {
@@ -97,6 +108,10 @@ impl Default for DueTimePolicy {
 }
 
 impl PriorityPolicy for DueTimePolicy {
+    fn clone_box(&self) -> Option<Box<dyn PriorityPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn prioritize(&self, ctx: &PolicyContext, tasks: &mut [TaskId]) {
         tasks.sort_by(|a, b| {
             let due_a = ctx
@@ -128,6 +143,7 @@ impl PriorityPolicy for DueTimePolicy {
 
 /// Weighted fair queuing across task types
 /// Provides balanced processing of pick, putaway, and replenishment tasks
+#[derive(Clone)]
 pub struct WeightedFairPolicy {
     /// Weight for pick tasks (lower = more frequent selection)
     pick_weight: u32,
@@ -164,6 +180,10 @@ impl Default for WeightedFairPolicy {
 }
 
 impl PriorityPolicy for WeightedFairPolicy {
+    fn clone_box(&self) -> Option<Box<dyn PriorityPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn prioritize(&self, ctx: &PolicyContext, tasks: &mut [TaskId]) {
         // Sort by virtual timestamp: creation_time * weight
         // Lower virtual timestamp = higher priority

@@ -55,6 +55,65 @@ impl PolicySet {
     }
 }
 
+/// A component of the world that cannot be copied, so the world cannot be
+/// snapshotted. Carries the name of the offending policy or distribution.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapshotUnsupported(pub String);
+
+impl std::fmt::Display for SnapshotUnsupported {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "snapshot unsupported: {} cannot be copied", self.0)
+    }
+}
+
+impl std::error::Error for SnapshotUnsupported {}
+
+fn copy<T: ?Sized>(
+    b: &T,
+    clone_box: impl Fn(&T) -> Option<Box<T>>,
+    name: &str,
+) -> Result<Box<T>, SnapshotUnsupported> {
+    clone_box(b).ok_or_else(|| SnapshotUnsupported(name.to_string()))
+}
+
+impl PolicySet {
+    /// Copy every policy, including internal state (e.g. a round-robin cursor).
+    pub fn try_clone(&self) -> Result<Self, SnapshotUnsupported> {
+        Ok(Self {
+            task_allocation: copy(
+                self.task_allocation.as_ref(),
+                |p| p.clone_box(),
+                self.task_allocation.name(),
+            )?,
+            station_assignment: copy(
+                self.station_assignment.as_ref(),
+                |p| p.clone_box(),
+                self.station_assignment.name(),
+            )?,
+            batching: copy(
+                self.batching.as_ref(),
+                |p| p.clone_box(),
+                self.batching.name(),
+            )?,
+            priority: copy(
+                self.priority.as_ref(),
+                |p| p.clone_box(),
+                self.priority.name(),
+            )?,
+            traffic: copy(
+                self.traffic.as_ref(),
+                |p| p.clone_box(),
+                self.traffic.name(),
+            )?,
+            edge_traffic: copy(
+                self.edge_traffic.as_ref(),
+                |p| p.clone_box(),
+                self.edge_traffic.name(),
+            )?,
+        })
+    }
+}
+
 impl Default for PolicySet {
     fn default() -> Self {
         Self {
@@ -175,6 +234,50 @@ impl World {
             congestion_routing: false,
             smart_bin_selection: false,
         }
+    }
+
+    /// A deep copy of the whole simulation state: entities, RNG state, traffic,
+    /// collectors and every policy's internal state. Continuing the copy and
+    /// the original with the same decisions gives identical trajectories.
+    ///
+    /// Fails if a policy or distribution does not implement `clone_box`.
+    pub fn try_clone(&self) -> Result<Self, SnapshotUnsupported> {
+        Ok(Self {
+            rng: self.rng.clone(),
+            map: self.map.clone(),
+            router: self.router.clone(),
+            traffic: self.traffic.clone(),
+            racks: self.racks.clone(),
+            inventory: self.inventory.clone(),
+            skus: self.skus.clone(),
+            robots: self.robots.clone(),
+            stations: self.stations.clone(),
+            orders: self.orders.clone(),
+            tasks: self.tasks.clone(),
+            charging_stations: self.charging_stations.clone(),
+            maintenance_stations: self.maintenance_stations.clone(),
+            pending_tasks: self.pending_tasks.clone(),
+            order_id_gen: self.order_id_gen.clone(),
+            task_id_gen: self.task_id_gen.clone(),
+            charging_id_gen: self.charging_id_gen.clone(),
+            maintenance_id_gen: self.maintenance_id_gen.clone(),
+            policies: self.policies.try_clone()?,
+            distributions: self.distributions.try_clone()?,
+            time_series: self.time_series.clone(),
+            due_time_offset_min: self.due_time_offset_min,
+            metrics_sample_interval_s: self.metrics_sample_interval_s,
+            deadlock_resolver: copy(
+                self.deadlock_resolver.as_ref(),
+                |p| p.clone_box(),
+                self.deadlock_resolver.name(),
+            )?,
+            reservation_manager: self.reservation_manager.clone(),
+            trace_collector: self.trace_collector.clone(),
+            attribution_collector: self.attribution_collector.clone(),
+            position_update_interval_s: self.position_update_interval_s,
+            congestion_routing: self.congestion_routing,
+            smart_bin_selection: self.smart_bin_selection,
+        })
     }
 
     /// Get a charging station by ID

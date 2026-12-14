@@ -13,6 +13,13 @@ use waremax_core::SimRng;
 
 /// Generates inter-arrival times for orders
 pub trait ArrivalDistribution: Send + Sync {
+    /// A boxed copy of this policy, including its internal state, for
+    /// simulator snapshots (`World::try_clone`). `None` (the default) means
+    /// the implementation cannot be copied, and snapshots are unavailable.
+    fn clone_box(&self) -> Option<Box<dyn ArrivalDistribution>> {
+        None
+    }
+
     /// Distribution name for logging
     fn name(&self) -> &str;
     /// Generate next inter-arrival time in seconds
@@ -21,6 +28,13 @@ pub trait ArrivalDistribution: Send + Sync {
 
 /// Generates number of lines per order
 pub trait LinesDistribution: Send + Sync {
+    /// A boxed copy of this policy, including its internal state, for
+    /// simulator snapshots (`World::try_clone`). `None` (the default) means
+    /// the implementation cannot be copied, and snapshots are unavailable.
+    fn clone_box(&self) -> Option<Box<dyn LinesDistribution>> {
+        None
+    }
+
     /// Distribution name for logging
     fn name(&self) -> &str;
     /// Generate next line count (always >= 1)
@@ -29,6 +43,13 @@ pub trait LinesDistribution: Send + Sync {
 
 /// Generates SKU indices based on popularity
 pub trait SkuDistribution: Send + Sync {
+    /// A boxed copy of this policy, including its internal state, for
+    /// simulator snapshots (`World::try_clone`). `None` (the default) means
+    /// the implementation cannot be copied, and snapshots are unavailable.
+    fn clone_box(&self) -> Option<Box<dyn SkuDistribution>> {
+        None
+    }
+
     /// Distribution name for logging
     fn name(&self) -> &str;
     /// Generate next SKU index (0 to num_skus-1)
@@ -40,6 +61,7 @@ pub trait SkuDistribution: Send + Sync {
 // ============================================================================
 
 /// Exponential inter-arrival times (Poisson process)
+#[derive(Clone)]
 pub struct ExponentialArrivals {
     rate_per_sec: f64,
 }
@@ -51,6 +73,10 @@ impl ExponentialArrivals {
 }
 
 impl ArrivalDistribution for ExponentialArrivals {
+    fn clone_box(&self) -> Option<Box<dyn ArrivalDistribution>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn name(&self) -> &str {
         "exponential"
     }
@@ -61,6 +87,7 @@ impl ArrivalDistribution for ExponentialArrivals {
 }
 
 /// Constant inter-arrival times (deterministic)
+#[derive(Clone)]
 pub struct ConstantArrivals {
     interval_sec: f64,
 }
@@ -72,6 +99,10 @@ impl ConstantArrivals {
 }
 
 impl ArrivalDistribution for ConstantArrivals {
+    fn clone_box(&self) -> Option<Box<dyn ArrivalDistribution>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn name(&self) -> &str {
         "constant"
     }
@@ -86,6 +117,7 @@ impl ArrivalDistribution for ConstantArrivals {
 // ============================================================================
 
 /// Negative binomial distribution for lines per order
+#[derive(Clone)]
 pub struct NegBinomialLines {
     mean: f64,
     dispersion: f64,
@@ -98,6 +130,10 @@ impl NegBinomialLines {
 }
 
 impl LinesDistribution for NegBinomialLines {
+    fn clone_box(&self) -> Option<Box<dyn LinesDistribution>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn name(&self) -> &str {
         "negbin"
     }
@@ -108,6 +144,7 @@ impl LinesDistribution for NegBinomialLines {
 }
 
 /// Poisson distribution for lines per order
+#[derive(Clone)]
 pub struct PoissonLines {
     mean: f64,
 }
@@ -119,6 +156,10 @@ impl PoissonLines {
 }
 
 impl LinesDistribution for PoissonLines {
+    fn clone_box(&self) -> Option<Box<dyn LinesDistribution>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn name(&self) -> &str {
         "poisson"
     }
@@ -129,6 +170,7 @@ impl LinesDistribution for PoissonLines {
 }
 
 /// Constant number of lines per order
+#[derive(Clone)]
 pub struct ConstantLines {
     count: u32,
 }
@@ -142,6 +184,10 @@ impl ConstantLines {
 }
 
 impl LinesDistribution for ConstantLines {
+    fn clone_box(&self) -> Option<Box<dyn LinesDistribution>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn name(&self) -> &str {
         "constant"
     }
@@ -156,6 +202,7 @@ impl LinesDistribution for ConstantLines {
 // ============================================================================
 
 /// Zipf distribution for SKU popularity (power-law)
+#[derive(Clone)]
 pub struct ZipfSkus {
     alpha: f64,
 }
@@ -167,6 +214,10 @@ impl ZipfSkus {
 }
 
 impl SkuDistribution for ZipfSkus {
+    fn clone_box(&self) -> Option<Box<dyn SkuDistribution>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn name(&self) -> &str {
         "zipf"
     }
@@ -179,6 +230,7 @@ impl SkuDistribution for ZipfSkus {
 }
 
 /// Uniform distribution for SKU selection (equal popularity)
+#[derive(Clone)]
 pub struct UniformSkus;
 
 impl UniformSkus {
@@ -194,6 +246,10 @@ impl Default for UniformSkus {
 }
 
 impl SkuDistribution for UniformSkus {
+    fn clone_box(&self) -> Option<Box<dyn SkuDistribution>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn name(&self) -> &str {
         "uniform"
     }
@@ -229,6 +285,25 @@ impl DistributionSet {
             lines,
             skus,
         }
+    }
+
+    /// Copy all three generators (see [`crate::World::try_clone`]).
+    pub fn try_clone(&self) -> Result<Self, crate::world::SnapshotUnsupported> {
+        let missing = |n: &str| crate::world::SnapshotUnsupported(n.to_string());
+        Ok(Self {
+            arrivals: self
+                .arrivals
+                .clone_box()
+                .ok_or_else(|| missing(self.arrivals.name()))?,
+            lines: self
+                .lines
+                .clone_box()
+                .ok_or_else(|| missing(self.lines.name()))?,
+            skus: self
+                .skus
+                .clone_box()
+                .ok_or_else(|| missing(self.skus.name()))?,
+        })
     }
 
     /// Get distribution names for logging

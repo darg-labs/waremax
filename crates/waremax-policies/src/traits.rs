@@ -22,6 +22,13 @@ pub struct PolicyContext<'a> {
 
 /// Task allocation policy: which robot should handle a task
 pub trait TaskAllocationPolicy: Send + Sync {
+    /// A boxed copy of this policy, including its internal state, for
+    /// simulator snapshots (`World::try_clone`). `None` (the default) means
+    /// the implementation cannot be copied, and snapshots are unavailable.
+    fn clone_box(&self) -> Option<Box<dyn TaskAllocationPolicy>> {
+        None
+    }
+
     /// Select a robot for the given task
     fn allocate(&self, ctx: &PolicyContext, task_id: TaskId) -> Option<RobotId>;
 
@@ -31,6 +38,13 @@ pub trait TaskAllocationPolicy: Send + Sync {
 
 /// Station assignment policy: which station should receive a task
 pub trait StationAssignmentPolicy: Send + Sync {
+    /// A boxed copy of this policy, including its internal state, for
+    /// simulator snapshots (`World::try_clone`). `None` (the default) means
+    /// the implementation cannot be copied, and snapshots are unavailable.
+    fn clone_box(&self) -> Option<Box<dyn StationAssignmentPolicy>> {
+        None
+    }
+
     /// Select a station for the given task
     fn assign(&self, ctx: &PolicyContext, task: &Task) -> Option<StationId>;
 
@@ -40,6 +54,13 @@ pub trait StationAssignmentPolicy: Send + Sync {
 
 /// Batching policy: how to group tasks
 pub trait BatchingPolicy: Send + Sync {
+    /// A boxed copy of this policy, including its internal state, for
+    /// simulator snapshots (`World::try_clone`). `None` (the default) means
+    /// the implementation cannot be copied, and snapshots are unavailable.
+    fn clone_box(&self) -> Option<Box<dyn BatchingPolicy>> {
+        None
+    }
+
     /// Given pending tasks, return groups to batch together
     fn batch(&self, ctx: &PolicyContext, pending_tasks: &[TaskId]) -> Vec<Vec<TaskId>>;
 
@@ -49,6 +70,13 @@ pub trait BatchingPolicy: Send + Sync {
 
 /// Priority arbitration policy: ordering of task types
 pub trait PriorityPolicy: Send + Sync {
+    /// A boxed copy of this policy, including its internal state, for
+    /// simulator snapshots (`World::try_clone`). `None` (the default) means
+    /// the implementation cannot be copied, and snapshots are unavailable.
+    fn clone_box(&self) -> Option<Box<dyn PriorityPolicy>> {
+        None
+    }
+
     /// Sort tasks by priority (highest priority first)
     fn prioritize(&self, ctx: &PolicyContext, tasks: &mut [TaskId]);
 

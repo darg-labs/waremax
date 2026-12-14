@@ -22,4 +22,4 @@ pub use runner::SimulationRunner;
 pub use snapshot::{
     OrderSnapshot, RobotSnapshot, SnapshotManager, StationSnapshot, TaskSnapshot, WorldSnapshot,
 };
-pub use world::{PolicySet, World};
+pub use world::{PolicySet, SnapshotUnsupported, World};

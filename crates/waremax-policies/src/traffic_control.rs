@@ -12,6 +12,13 @@ use waremax_map::TrafficManager;
 /// Implementations can range from simple capacity checks to continuous
 /// sub-edge position tracking with collision avoidance.
 pub trait EdgeTrafficPolicy: Send + Sync {
+    /// A boxed copy of this policy, including its internal state, for
+    /// simulator snapshots (`World::try_clone`). `None` (the default) means
+    /// the implementation cannot be copied, and snapshots are unavailable.
+    fn clone_box(&self) -> Option<Box<dyn EdgeTrafficPolicy>> {
+        None
+    }
+
     /// Human-readable policy name.
     fn name(&self) -> &str;
 
@@ -69,6 +76,7 @@ pub trait EdgeTrafficPolicy: Send + Sync {
 ///
 /// Robots occupy entire edges/nodes. No direction locking, no continuous
 /// position tracking. Multiple robots may share an edge up to capacity.
+#[derive(Clone)]
 pub struct CoarseTrafficPolicy;
 
 impl CoarseTrafficPolicy {
@@ -84,6 +92,10 @@ impl Default for CoarseTrafficPolicy {
 }
 
 impl EdgeTrafficPolicy for CoarseTrafficPolicy {
+    fn clone_box(&self) -> Option<Box<dyn EdgeTrafficPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn name(&self) -> &str {
         "coarse"
     }
@@ -133,6 +145,7 @@ impl EdgeTrafficPolicy for CoarseTrafficPolicy {
 /// Robots track progress along edges (0.0 to 1.0). An edge may only
 /// be traversed in one direction at a time. Robots must maintain a
 /// minimum following distance from the robot ahead of them.
+#[derive(Clone)]
 pub struct ContinuousTrafficPolicy {
     /// Minimum distance (meters) between robots on the same edge.
     pub safety_distance_m: f64,
@@ -160,6 +173,10 @@ impl Default for ContinuousTrafficPolicy {
 }
 
 impl EdgeTrafficPolicy for ContinuousTrafficPolicy {
+    fn clone_box(&self) -> Option<Box<dyn EdgeTrafficPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn name(&self) -> &str {
         "continuous"
     }

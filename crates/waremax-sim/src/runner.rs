@@ -1,7 +1,7 @@
 //! Simulation runner
 
 use crate::handlers::EventHandler;
-use crate::world::World;
+use crate::world::{SnapshotUnsupported, World};
 use waremax_core::{Kernel, SimEvent, SimTime};
 use waremax_metrics::{
     BatteryReport, CongestionReport, EdgeCongestion, HeatmapData, MetricsCollector, NodeCongestion,
@@ -59,25 +59,80 @@ impl SimulationRunner {
     /// Run the simulation
     pub fn run(&mut self) -> SimulationReport {
         self.initialize();
+        while self.step() {}
+        self.generate_report()
+    }
 
-        while self.kernel.has_events() {
-            if self.kernel.now() >= self.end_time {
+    /// Process the next event. Returns `false`, without processing anything,
+    /// once the event queue is empty or the clock has reached the horizon.
+    ///
+    /// `initialize` followed by `step` until it returns `false` is exactly
+    /// [`SimulationRunner::run`] without the final report; this is the
+    /// granularity at which a runner can be copied with
+    /// [`SimulationRunner::try_clone`].
+    pub fn step(&mut self) -> bool {
+        if !self.kernel.has_events() || self.kernel.now() >= self.end_time {
+            return false;
+        }
+        if let Some(event) = self.kernel.pop_next() {
+            // Record metrics after warmup
+            if self.kernel.now() >= self.warmup_time {
+                self.metrics.record_event(&event);
+            }
+
+            // Handle the event
+            self.handler
+                .handle(&mut self.kernel, &mut self.world, &event, &mut self.metrics);
+        }
+        true
+    }
+
+    /// Process events while the next one is due strictly before `until`
+    /// (and before the horizon). Events at exactly `until` are left queued.
+    pub fn run_until(&mut self, until: SimTime) {
+        while self.kernel.next_event_time().is_some_and(|t| t < until) {
+            if !self.step() {
                 break;
             }
-
-            if let Some(event) = self.kernel.pop_next() {
-                // Record metrics after warmup
-                if self.kernel.now() >= self.warmup_time {
-                    self.metrics.record_event(&event);
-                }
-
-                // Handle the event
-                self.handler
-                    .handle(&mut self.kernel, &mut self.world, &event, &mut self.metrics);
-            }
         }
+    }
 
+    /// Whether the next event to process is a dispatch round, i.e. the only
+    /// kind of event during which task-allocation decisions are made.
+    pub fn next_is_dispatch(&self) -> bool {
+        matches!(
+            self.kernel.peek_next().map(|e| &e.event),
+            Some(SimEvent::DispatchTasks)
+        )
+    }
+
+    /// Whether the run has finished (no events left, or horizon reached).
+    pub fn is_finished(&self) -> bool {
+        !self.kernel.has_events() || self.kernel.now() >= self.end_time
+    }
+
+    /// The end-of-run report for the current state (what `run` returns).
+    pub fn report(&self) -> SimulationReport {
         self.generate_report()
+    }
+
+    /// Simulated time of the horizon (warm-up plus duration).
+    pub fn end_time(&self) -> SimTime {
+        self.end_time
+    }
+
+    /// A deep copy of the runner between events: event queue, clock, world
+    /// (including RNG and policy state) and metrics. Stepping the copy and the
+    /// original identically gives identical trajectories and reports.
+    pub fn try_clone(&self) -> Result<Self, SnapshotUnsupported> {
+        Ok(Self {
+            kernel: self.kernel.clone(),
+            world: self.world.try_clone()?,
+            handler: self.handler.clone(),
+            metrics: self.metrics.clone(),
+            end_time: self.end_time,
+            warmup_time: self.warmup_time,
+        })
     }
 
     fn generate_report(&self) -> SimulationReport {

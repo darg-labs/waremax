@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use waremax_core::{EdgeId, NodeId, RobotId};
 
 /// Manages traffic flow and capacity constraints in the warehouse
+#[derive(Clone)]
 pub struct TrafficManager {
     edge_occupancy: HashMap<EdgeId, HashSet<RobotId>>,
     node_occupancy: HashMap<NodeId, HashSet<RobotId>>,

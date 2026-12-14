@@ -5,6 +5,7 @@ use waremax_core::StationId;
 use waremax_entities::{StationType, Task};
 
 /// Assign tasks to the station with the least queue
+#[derive(Clone)]
 pub struct LeastQueuePolicy {
     station_type: StationType,
 }
@@ -26,6 +27,10 @@ impl Default for LeastQueuePolicy {
 }
 
 impl StationAssignmentPolicy for LeastQueuePolicy {
+    fn clone_box(&self) -> Option<Box<dyn StationAssignmentPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn assign(&self, ctx: &PolicyContext, _task: &Task) -> Option<StationId> {
         ctx.stations
             .values()
@@ -44,6 +49,7 @@ impl StationAssignmentPolicy for LeastQueuePolicy {
 }
 
 /// Assign tasks to the nearest station of matching type
+#[derive(Clone)]
 pub struct NearestStationPolicy {
     station_type: StationType,
 }
@@ -65,6 +71,10 @@ impl Default for NearestStationPolicy {
 }
 
 impl StationAssignmentPolicy for NearestStationPolicy {
+    fn clone_box(&self) -> Option<Box<dyn StationAssignmentPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn assign(&self, ctx: &PolicyContext, task: &Task) -> Option<StationId> {
         let task_node = task.source.access_node;
 
@@ -92,6 +102,7 @@ impl StationAssignmentPolicy for NearestStationPolicy {
 
 /// Assign to station with fastest expected service completion
 /// Considers both queue wait time and travel time
+#[derive(Clone)]
 pub struct FastestServicePolicy {
     station_type: StationType,
     /// Average service time per item (seconds) for estimation
@@ -118,6 +129,10 @@ impl Default for FastestServicePolicy {
 }
 
 impl StationAssignmentPolicy for FastestServicePolicy {
+    fn clone_box(&self) -> Option<Box<dyn StationAssignmentPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn assign(&self, ctx: &PolicyContext, task: &Task) -> Option<StationId> {
         let task_node = task.source.access_node;
 
@@ -152,6 +167,7 @@ impl StationAssignmentPolicy for FastestServicePolicy {
 
 /// Assign urgent orders to less-congested stations
 /// Non-urgent orders go to nearest station
+#[derive(Clone)]
 pub struct DueTimePriorityStationPolicy {
     station_type: StationType,
     /// Urgency threshold in minutes (order is urgent if due_time - current_time < threshold)
@@ -178,6 +194,10 @@ impl Default for DueTimePriorityStationPolicy {
 }
 
 impl StationAssignmentPolicy for DueTimePriorityStationPolicy {
+    fn clone_box(&self) -> Option<Box<dyn StationAssignmentPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn assign(&self, ctx: &PolicyContext, task: &Task) -> Option<StationId> {
         let task_node = task.source.access_node;
 

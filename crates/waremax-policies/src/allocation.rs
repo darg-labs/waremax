@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use waremax_core::{RobotId, TaskId};
 
 /// Allocate tasks to the nearest idle robot
+#[derive(Clone)]
 pub struct NearestRobotPolicy;
 
 impl NearestRobotPolicy {
@@ -20,6 +21,10 @@ impl Default for NearestRobotPolicy {
 }
 
 impl TaskAllocationPolicy for NearestRobotPolicy {
+    fn clone_box(&self) -> Option<Box<dyn TaskAllocationPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn allocate(&self, ctx: &PolicyContext, task_id: TaskId) -> Option<RobotId> {
         let task = ctx.tasks.get(&task_id)?;
         let pickup_node = task.source.access_node;
@@ -64,6 +69,14 @@ impl RoundRobinPolicy {
     }
 }
 
+impl Clone for RoundRobinPolicy {
+    fn clone(&self) -> Self {
+        Self {
+            last_index: AtomicUsize::new(self.last_index.load(Ordering::Relaxed)),
+        }
+    }
+}
+
 impl Default for RoundRobinPolicy {
     fn default() -> Self {
         Self::new()
@@ -71,6 +84,10 @@ impl Default for RoundRobinPolicy {
 }
 
 impl TaskAllocationPolicy for RoundRobinPolicy {
+    fn clone_box(&self) -> Option<Box<dyn TaskAllocationPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn allocate(&self, ctx: &PolicyContext, _task_id: TaskId) -> Option<RobotId> {
         let mut available: Vec<_> = ctx.robots.values().filter(|r| r.is_available()).collect();
 
@@ -92,6 +109,7 @@ impl TaskAllocationPolicy for RoundRobinPolicy {
 }
 
 /// Allocate tasks to the robot with the smallest task queue
+#[derive(Clone)]
 pub struct LeastBusyPolicy;
 
 impl LeastBusyPolicy {
@@ -107,6 +125,10 @@ impl Default for LeastBusyPolicy {
 }
 
 impl TaskAllocationPolicy for LeastBusyPolicy {
+    fn clone_box(&self) -> Option<Box<dyn TaskAllocationPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn allocate(&self, ctx: &PolicyContext, _task_id: TaskId) -> Option<RobotId> {
         ctx.robots
             .values()
@@ -124,6 +146,7 @@ impl TaskAllocationPolicy for LeastBusyPolicy {
 
 /// Auction-based task allocation
 /// Each robot "bids" based on estimated completion cost
+#[derive(Clone)]
 pub struct AuctionPolicy {
     /// Weight for travel distance in bid calculation
     travel_weight: f64,
@@ -147,6 +170,10 @@ impl Default for AuctionPolicy {
 }
 
 impl TaskAllocationPolicy for AuctionPolicy {
+    fn clone_box(&self) -> Option<Box<dyn TaskAllocationPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn allocate(&self, ctx: &PolicyContext, task_id: TaskId) -> Option<RobotId> {
         let task = ctx.tasks.get(&task_id)?;
         let pickup_node = task.source.access_node;
@@ -184,6 +211,7 @@ impl TaskAllocationPolicy for AuctionPolicy {
 
 /// Workload-balanced allocation policy
 /// Aims to equalize total estimated work across robots
+#[derive(Clone)]
 pub struct WorkloadBalancedPolicy {
     /// Consider travel time in workload estimation
     include_travel: bool,
@@ -202,6 +230,10 @@ impl Default for WorkloadBalancedPolicy {
 }
 
 impl TaskAllocationPolicy for WorkloadBalancedPolicy {
+    fn clone_box(&self) -> Option<Box<dyn TaskAllocationPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn allocate(&self, ctx: &PolicyContext, task_id: TaskId) -> Option<RobotId> {
         let task = ctx.tasks.get(&task_id)?;
         let pickup_node = task.source.access_node;

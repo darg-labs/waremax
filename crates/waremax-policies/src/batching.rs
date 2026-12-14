@@ -4,6 +4,7 @@ use crate::traits::{BatchingPolicy, PolicyContext};
 use waremax_core::TaskId;
 
 /// No batching - each task is independent
+#[derive(Clone)]
 pub struct NoBatchingPolicy;
 
 impl NoBatchingPolicy {
@@ -19,6 +20,10 @@ impl Default for NoBatchingPolicy {
 }
 
 impl BatchingPolicy for NoBatchingPolicy {
+    fn clone_box(&self) -> Option<Box<dyn BatchingPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn batch(&self, _ctx: &PolicyContext, pending_tasks: &[TaskId]) -> Vec<Vec<TaskId>> {
         // Each task is its own "batch"
         pending_tasks.iter().map(|&t| vec![t]).collect()
@@ -30,6 +35,7 @@ impl BatchingPolicy for NoBatchingPolicy {
 }
 
 /// Groups tasks by proximity (zone-based clustering)
+#[derive(Clone)]
 pub struct ZoneBatchingPolicy {
     max_items: u32,
     zone_radius: f64,
@@ -56,6 +62,10 @@ impl Default for ZoneBatchingPolicy {
 }
 
 impl BatchingPolicy for ZoneBatchingPolicy {
+    fn clone_box(&self) -> Option<Box<dyn BatchingPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn batch(&self, ctx: &PolicyContext, pending_tasks: &[TaskId]) -> Vec<Vec<TaskId>> {
         let mut batches = Vec::new();
         let mut used = vec![false; pending_tasks.len()];
@@ -101,6 +111,7 @@ impl BatchingPolicy for ZoneBatchingPolicy {
 
 /// Groups tasks by destination station
 /// Respects max_items and optional max_weight constraints
+#[derive(Clone)]
 pub struct StationBatchPolicy {
     max_items: u32,
     max_weight_kg: Option<f64>,
@@ -126,6 +137,10 @@ impl Default for StationBatchPolicy {
 }
 
 impl BatchingPolicy for StationBatchPolicy {
+    fn clone_box(&self) -> Option<Box<dyn BatchingPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn batch(&self, ctx: &PolicyContext, pending_tasks: &[TaskId]) -> Vec<Vec<TaskId>> {
         use std::collections::HashMap;
 

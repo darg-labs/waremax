@@ -7,7 +7,7 @@ use crate::{EventId, IdGenerator, ScheduledEvent, SimEvent, SimTime};
 use std::collections::BinaryHeap;
 
 /// The discrete-event simulation kernel
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Kernel {
     /// Priority queue of scheduled events (min-heap by time)
     event_queue: BinaryHeap<ScheduledEvent>,

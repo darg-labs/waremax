@@ -92,6 +92,13 @@ impl DeadlockContext {
 
 /// Trait for deadlock resolution strategies
 pub trait DeadlockResolver: Send + Sync {
+    /// A boxed copy of this policy, including its internal state, for
+    /// simulator snapshots (`World::try_clone`). `None` (the default) means
+    /// the implementation cannot be copied, and snapshots are unavailable.
+    fn clone_box(&self) -> Option<Box<dyn DeadlockResolver>> {
+        None
+    }
+
     /// Resolve a deadlock given the context
     fn resolve(&self, ctx: &DeadlockContext) -> DeadlockResolution;
 
@@ -113,6 +120,10 @@ impl YoungestRobotBacksUp {
 }
 
 impl DeadlockResolver for YoungestRobotBacksUp {
+    fn clone_box(&self) -> Option<Box<dyn DeadlockResolver>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn resolve(&self, ctx: &DeadlockContext) -> DeadlockResolution {
         let robot = ctx
             .youngest_robot()
@@ -149,6 +160,10 @@ impl LowestPriorityAborts {
 }
 
 impl DeadlockResolver for LowestPriorityAborts {
+    fn clone_box(&self) -> Option<Box<dyn DeadlockResolver>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn resolve(&self, ctx: &DeadlockContext) -> DeadlockResolution {
         // Use lowest priority robot if priority info available
         let robot = ctx
@@ -190,6 +205,10 @@ impl Default for WaitAndRetryResolver {
 }
 
 impl DeadlockResolver for WaitAndRetryResolver {
+    fn clone_box(&self) -> Option<Box<dyn DeadlockResolver>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn resolve(&self, _ctx: &DeadlockContext) -> DeadlockResolution {
         DeadlockResolution::WaitAndRetry {
             duration: self.wait_duration,
@@ -214,6 +233,10 @@ impl TieredResolver {
 }
 
 impl DeadlockResolver for TieredResolver {
+    fn clone_box(&self) -> Option<Box<dyn DeadlockResolver>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn resolve(&self, ctx: &DeadlockContext) -> DeadlockResolution {
         // First, try to back up the youngest robot
         let youngest = ctx

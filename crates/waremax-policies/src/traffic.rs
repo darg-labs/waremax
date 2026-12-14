@@ -28,6 +28,13 @@ pub enum TrafficAction {
 
 /// Policy for handling traffic congestion
 pub trait TrafficPolicy: Send + Sync {
+    /// A boxed copy of this policy, including its internal state, for
+    /// simulator snapshots (`World::try_clone`). `None` (the default) means
+    /// the implementation cannot be copied, and snapshots are unavailable.
+    fn clone_box(&self) -> Option<Box<dyn TrafficPolicy>> {
+        None
+    }
+
     /// Decide action when robot cannot enter an edge
     fn on_blocked(&self, ctx: &TrafficPolicyContext) -> TrafficAction;
 
@@ -37,6 +44,7 @@ pub trait TrafficPolicy: Send + Sync {
 
 /// Simple wait-at-node policy (v0 behavior)
 /// Robot waits until the edge becomes available
+#[derive(Clone)]
 pub struct WaitAtNodePolicy;
 
 impl WaitAtNodePolicy {
@@ -52,6 +60,10 @@ impl Default for WaitAtNodePolicy {
 }
 
 impl TrafficPolicy for WaitAtNodePolicy {
+    fn clone_box(&self) -> Option<Box<dyn TrafficPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn on_blocked(&self, _ctx: &TrafficPolicyContext) -> TrafficAction {
         TrafficAction::Wait
     }
@@ -63,6 +75,7 @@ impl TrafficPolicy for WaitAtNodePolicy {
 
 /// v1: Reroute-on-wait policy
 /// Attempts to find an alternate route after waiting for a threshold duration
+#[derive(Clone)]
 pub struct RerouteOnWaitPolicy {
     /// Wait threshold before attempting reroute (seconds)
     wait_threshold_s: f64,
@@ -90,6 +103,10 @@ impl Default for RerouteOnWaitPolicy {
 }
 
 impl TrafficPolicy for RerouteOnWaitPolicy {
+    fn clone_box(&self) -> Option<Box<dyn TrafficPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn on_blocked(&self, ctx: &TrafficPolicyContext) -> TrafficAction {
         // Check if we've waited long enough to consider rerouting
         if ctx.wait_duration.as_seconds() >= self.wait_threshold_s {
@@ -106,6 +123,7 @@ impl TrafficPolicy for RerouteOnWaitPolicy {
 
 /// v1: Adaptive traffic policy
 /// Combines waiting with intelligent rerouting based on congestion levels
+#[derive(Clone)]
 pub struct AdaptiveTrafficPolicy {
     /// Base wait threshold (seconds)
     base_wait_s: f64,
@@ -129,6 +147,10 @@ impl Default for AdaptiveTrafficPolicy {
 }
 
 impl TrafficPolicy for AdaptiveTrafficPolicy {
+    fn clone_box(&self) -> Option<Box<dyn TrafficPolicy>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn on_blocked(&self, ctx: &TrafficPolicyContext) -> TrafficAction {
         let edge_congestion = ctx.traffic.get_edge_occupancy(ctx.blocked_edge);
         let node_congestion = ctx.traffic.get_node_occupancy(ctx.current_node);

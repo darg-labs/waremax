@@ -11,6 +11,7 @@ use waremax_map::ReservableResource;
 use waremax_metrics::{MetricsCollector, TraceDetails};
 
 /// Handles simulation events and produces new events
+#[derive(Clone)]
 pub struct EventHandler {
     /// Tracks assigned robots to avoid double-assignment in dispatch
     assigned_this_round: Vec<waremax_core::RobotId>,

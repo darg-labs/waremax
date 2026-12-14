@@ -17,6 +17,7 @@ references point at the definitions.
 - [`info` keys](#info-keys)
 - [Evaluation KPIs](#evaluation-kpis)
 - [Seeds and determinism](#seeds-and-determinism)
+- [Snapshots and rollout](#snapshots-and-rollout)
 - [Known limitations](#known-limitations)
 
 ## Task
@@ -127,6 +128,30 @@ The scales are fixed constants, not tuned per scenario. Several features saturat
 in some scenarios; for example distance saturates beyond 50 m.
 
 **`action_mask`.** 1 for the rows holding a real candidate, 0 elsewhere.
+
+**v1 layout (the `-v1` IDs).** The `-v1` environments use
+`observation_version=1`, which appends columns that the v1 scenarios make
+decision-relevant (`ObsVersion::V1` in `observation.rs`). The first 8 robot
+columns and 6 task columns are exactly the v0 layout.
+
+```python
+Dict({
+    "robots":      Box(-1.0, 1.0, shape=(64, 10), dtype=float32),
+    "task":        Box(-1.0, 1.0, shape=(7,),     dtype=float32),
+    "action_mask": Box(0, 1,       shape=(64,),    dtype=int8),
+})
+```
+
+| Where | Feature | Scaling |
+|---|---|---|
+| `robots[:, 8]` | the robot's maximum speed | m/s / 3, clamped to [0, 1] |
+| `robots[:, 9]` | estimated travel time to the pickup (`est_travel_s` in the context) | seconds / 120, clamped to [0, 1] |
+| `task[6]` | time until the order's due time | minutes / 5, clamped to [-1, 1]; 0 without a due time |
+
+Without these, a v0 observation cannot tell a 0.5 m/s robot from a 2 m/s one,
+and its due-time feature (scaled by 120 minutes) barely separates a 1-minute
+order from a 4-minute one. `gym.make(id, observation_version=0)` gives a v1
+scenario with the v0 layout; the layout never changes dynamics.
 
 **Raw context.** `env.unwrapped.decision_context()` returns the same decision
 unnormalised: simulated time, task and order ids, due time, quantity, pickup
@@ -331,6 +356,62 @@ process, across environment instances and across processes, and is tested by:
 - *Learning runs:* simulator determinism does not make training deterministic.
   PyTorch kernels, thread counts and library versions all affect a PPO run.
   Report several training seeds, as the committed results do.
+
+## Snapshots and rollout
+
+Because a seeded episode is deterministic, the simulator can be copied at a
+decision and continued along different actions. This is opt-in: build the env
+with `snapshots=True` (`gym.make(id, snapshots=True)`). Snapshots cost time and
+memory (one copy of the simulator per dispatch round) but do not change
+trajectories; the tests check this.
+
+| Method (`WaremaxAllocEnv`) | Effect |
+|---|---|
+| `snapshot()` | an opaque `Snapshot` of the pending decision |
+| `restore(snapshot)` | continue from the snapshot instead of the current episode; returns `(obs, info)` like `reset`. A snapshot can be restored many times, into any env with the same scenario and reward mode |
+| `fork()` | `(env, obs, info)`: an independent copy positioned at the pending decision |
+| `rollout(base, horizon_s, samples, sample_seed, candidates)` | rollout value of each valid action (see below) |
+| `step_heuristic(name)` | let built-in heuristic `name` make the pending decision |
+
+**Exactness.** Restoring a snapshot and replaying the same actions reproduces
+the original continuation bit-for-bit: observations, rewards, `info` and the
+final report
+([`crates/waremax-rl/tests/snapshot.rs`](../crates/waremax-rl/tests/snapshot.rs),
+[`tests/test_snapshot.py`](../crates/waremax-gym/python/tests/test_snapshot.py)).
+Internally a snapshot is the simulator copied at the start of the current
+dispatch round plus the actions already taken in that round, which are replayed
+on restore. In Rust the same API is `RlEnv::with_snapshots`, `snapshot`,
+`restore`, `fork` and `rollout`, built on `SimulationRunner::try_clone`. A
+scenario with a custom policy or distribution that cannot be copied returns
+`SnapshotError::Unsupported`.
+
+**Rollout values.** `rollout(base, horizon_s, samples, ...)` returns, for each
+valid action `i`, the service level `horizon_s` simulated seconds later
+(end of episode if `None`) when action `i` is taken now and heuristic `base`
+makes every later decision; it also returns the value of delegating the
+decision to `base`. Values are computed on copies in the calling thread; the
+episode itself does not move. Two kinds of future:
+
+- `samples=0` (**oracle**): the copies keep the episode's random-number
+  generator, so they see the orders that will actually arrive. Clairvoyant: no
+  policy that sees only the present can do this.
+- `samples=k` (**sampled**): each copy's generator is reseeded and the value is
+  the mean over `k` resampled futures, with the same `k` seeds for every action
+  (common random numbers). The copies still know what the simulator has
+  already scheduled, notably the arrival time of the next order; otherwise this
+  uses only the present state.
+
+The truncated-horizon value is the service level at the horizon time:
+on-time orders ÷ (completed orders + open orders already past due).
+`candidates=[...]` restricts the evaluation to some actions (others are `nan`).
+
+[`waremax_gym.rollout.RolloutPolicy`](../crates/waremax-gym/python/waremax_gym/rollout.py)
+turns this into a policy: at each decision with more than one valid action it
+takes the action with the best rollout value if that is strictly better than
+delegating to the base heuristic, and delegates otherwise. In benchmark tables
+it is written `rollout:<base>:<samples>:<horizon_s>:<top>`, where `top` limits
+the evaluation to the candidates with the shortest estimated travel time.
+Its cost and its use as a headroom reference are in [`headroom.md`](headroom.md).
 
 ## Known limitations
 

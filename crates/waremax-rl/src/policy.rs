@@ -15,7 +15,7 @@ use waremax_core::{RobotId, TaskId};
 use waremax_policies::{PolicyContext, TaskAllocationPolicy};
 use waremax_sim::SnapshotUnsupported;
 
-use crate::observation::build_observation;
+use crate::observation::{build_observation_versioned, ObsVersion};
 use crate::protocol::{ActionMsg, Heuristic, Message, StepInfo};
 use crate::reward::{self, RewardConfig, RewardMode, RewardSnapshot};
 
@@ -90,6 +90,8 @@ pub struct RlPolicy {
     /// returns `None` without consulting the agent, so the worker runs the
     /// rest of the (discarded) episode to the horizon without channel traffic.
     aborted: AtomicBool,
+    /// Observation layout sent to the agent.
+    obs_version: ObsVersion,
 }
 
 impl RlPolicy {
@@ -107,7 +109,14 @@ impl RlPolicy {
             replay: Mutex::new(VecDeque::new()),
             round_log: Arc::new(Mutex::new(Vec::new())),
             aborted: AtomicBool::new(false),
+            obs_version: ObsVersion::V0,
         }
+    }
+
+    /// Observation layout to send (default [`ObsVersion::V0`]).
+    pub fn with_obs_version(mut self, v: ObsVersion) -> Self {
+        self.obs_version = v;
+        self
     }
 
     /// Share the per-round action log with the caller.
@@ -151,7 +160,7 @@ impl TaskAllocationPolicy for RlPolicy {
             return None;
         }
         // No available candidates => no decision; never consult the agent.
-        let obs = build_observation(ctx, task_id)?;
+        let obs = build_observation_versioned(ctx, task_id, self.obs_version)?;
         let candidate_ids = obs.candidate_robot_ids.clone();
 
         // Reward = global delta since the previous decision; then advance the
@@ -242,6 +251,7 @@ impl TaskAllocationPolicy for RlPolicy {
             replay: Mutex::new(VecDeque::new()),
             round_log: Arc::new(Mutex::new(Vec::new())),
             aborted: AtomicBool::new(true),
+            obs_version: self.obs_version,
         }))
     }
 }

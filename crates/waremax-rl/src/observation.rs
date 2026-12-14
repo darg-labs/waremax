@@ -29,6 +29,53 @@ const PENDING_NORM: f64 = 50.0;
 const DUE_CLAMP_MIN: f64 = 120.0; // +/- 120 minutes window
 const PHASE_NORM_S: f64 = 7200.0; // 2-hour phase scale
 
+/// Robot features per row in the v1 observation layout ([`ObsVersion::V1`]).
+pub const ROBOT_FEATS_V1: usize = 10;
+/// Task features in the v1 observation layout ([`ObsVersion::V1`]).
+pub const TASK_FEATS_V1: usize = 7;
+const SPEED_NORM: f64 = 3.0; // m/s
+const ETA_NORM_S: f64 = 120.0;
+const SLACK_NORM_MIN: f64 = 5.0;
+
+/// Observation layout. `V0` is the original layout of the `-v0` environments.
+/// `V1` (the `-v1` environments) appends features that the v1 scenarios make
+/// decision-relevant: per robot, its maximum speed (/ 3 m/s) and its estimated
+/// travel time to the pickup (/ 120 s); per task, the time until its order is
+/// due in minutes / 5, clamped to [-1, 1] (the v0 due-time feature is scaled
+/// by 120 minutes, too coarse to tell a 1-minute order from a 4-minute one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ObsVersion {
+    #[default]
+    V0,
+    V1,
+}
+
+impl ObsVersion {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::V0),
+            1 => Some(Self::V1),
+            _ => None,
+        }
+    }
+
+    /// Features per robot row.
+    pub fn robot_feats(self) -> usize {
+        match self {
+            Self::V0 => ROBOT_FEATS,
+            Self::V1 => ROBOT_FEATS_V1,
+        }
+    }
+
+    /// Task features.
+    pub fn task_feats(self) -> usize {
+        match self {
+            Self::V0 => TASK_FEATS,
+            Self::V1 => TASK_FEATS_V1,
+        }
+    }
+}
+
 /// Maximum number of open orders listed in [`DecisionContext::open_orders`].
 pub const MAX_OPEN_ORDERS: usize = 32;
 
@@ -246,6 +293,39 @@ pub fn build_observation(ctx: &PolicyContext, task_id: TaskId) -> Option<Observa
         candidate_robot_ids,
         context,
     })
+}
+
+/// [`build_observation`] in the given layout.
+pub fn build_observation_versioned(
+    ctx: &PolicyContext,
+    task_id: TaskId,
+    version: ObsVersion,
+) -> Option<Observation> {
+    let mut obs = build_observation(ctx, task_id)?;
+    if version == ObsVersion::V1 {
+        extend_to_v1(&mut obs, ctx);
+    }
+    Some(obs)
+}
+
+/// Widen a v0 observation to the v1 layout (see [`ObsVersion::V1`]).
+fn extend_to_v1(obs: &mut Observation, ctx: &PolicyContext) {
+    let mut rf = vec![0.0f32; MAX_ROBOTS * ROBOT_FEATS_V1];
+    for (row, id) in obs.candidate_robot_ids.iter().enumerate() {
+        let dst = row * ROBOT_FEATS_V1;
+        let src = row * ROBOT_FEATS;
+        rf[dst..dst + ROBOT_FEATS].copy_from_slice(&obs.robot_feats[src..src + ROBOT_FEATS]);
+        let speed = ctx.robots.get(id).map(|r| r.max_speed_mps).unwrap_or(0.0);
+        rf[dst + ROBOT_FEATS] = norm(speed, SPEED_NORM);
+        rf[dst + ROBOT_FEATS + 1] = norm(obs.context.candidates[row].est_travel_s, ETA_NORM_S);
+    }
+    obs.robot_feats = rf;
+    let slack = obs
+        .context
+        .due_s
+        .map(|due| ((due - obs.context.sim_time_s) / 60.0 / SLACK_NORM_MIN).clamp(-1.0, 1.0))
+        .unwrap_or(0.0);
+    obs.task_feats.push(slack as f32);
 }
 
 fn node_xy(ctx: &PolicyContext, node: waremax_core::NodeId) -> (f64, f64) {

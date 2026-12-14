@@ -15,8 +15,9 @@ use pyo3::types::PyDict;
 
 use waremax_config::{DueTimeConfig, ScenarioConfig, UrgentOrdersConfig};
 use waremax_rl::{
-    ActionMsg, DecisionContext, EnvSnapshot, Heuristic, RewardConfig, RewardMode, RlEnv,
-    RolloutConfig, SnapshotError, StepInfo, MAX_OPEN_ORDERS, MAX_ROBOTS, ROBOT_FEATS, TASK_FEATS,
+    ActionMsg, DecisionContext, EnvSnapshot, Heuristic, ObsVersion, RewardConfig, RewardMode,
+    RlEnv, RolloutConfig, SnapshotError, StepInfo, MAX_OPEN_ORDERS, MAX_ROBOTS, ROBOT_FEATS,
+    TASK_FEATS,
 };
 use waremax_testing::presets::ScenarioPreset;
 use waremax_testing::runner::run_simulation_from_config;
@@ -210,7 +211,7 @@ struct WaremaxEnv {
 #[pymethods]
 impl WaremaxEnv {
     #[new]
-    #[pyo3(signature = (preset=None, scenario_path=None, duration_minutes=None, warmup_minutes=None, reward_mode=None, due_time_minutes=None, n_robots=None, order_rate=None, node_capacity=None, edge_capacity=None, congestion_weight=None, smart_bins=None, inventory_skus=None, robot_speeds=None, urgent_fraction=None, urgent_due_minutes=None, consider_busy_robots=None, priority_policy=None, snapshots=false))]
+    #[pyo3(signature = (preset=None, scenario_path=None, duration_minutes=None, warmup_minutes=None, reward_mode=None, due_time_minutes=None, n_robots=None, order_rate=None, node_capacity=None, edge_capacity=None, congestion_weight=None, smart_bins=None, inventory_skus=None, robot_speeds=None, urgent_fraction=None, urgent_due_minutes=None, consider_busy_robots=None, priority_policy=None, snapshots=false, observation_version=0))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         preset: Option<String>,
@@ -232,7 +233,10 @@ impl WaremaxEnv {
         consider_busy_robots: Option<bool>,
         priority_policy: Option<String>,
         snapshots: bool,
+        observation_version: u8,
     ) -> PyResult<Self> {
+        let obs_version = ObsVersion::from_u8(observation_version)
+            .ok_or_else(|| PyValueError::new_err("observation_version must be 0 or 1"))?;
         let extra = ExtraKnobs {
             robot_speeds,
             urgent_fraction,
@@ -271,7 +275,9 @@ impl WaremaxEnv {
             ..RewardConfig::default()
         };
         Ok(Self {
-            env: RlEnv::new(scenario, reward_cfg).with_snapshots(snapshots),
+            env: RlEnv::new(scenario, reward_cfg)
+                .with_snapshots(snapshots)
+                .with_obs_version(obs_version),
             context: None,
         })
     }
@@ -282,11 +288,19 @@ impl WaremaxEnv {
     }
     #[getter]
     fn robot_feats(&self) -> usize {
-        ROBOT_FEATS
+        self.env.obs_version().robot_feats()
     }
     #[getter]
     fn task_feats(&self) -> usize {
-        TASK_FEATS
+        self.env.obs_version().task_feats()
+    }
+    /// Observation layout (0 or 1; see `docs/environment.md`).
+    #[getter]
+    fn observation_version(&self) -> u8 {
+        match self.env.obs_version() {
+            ObsVersion::V0 => 0,
+            ObsVersion::V1 => 1,
+        }
     }
 
     /// Begin an episode. Returns (robot_feats, action_mask, task_feats, info)
@@ -299,7 +313,8 @@ impl WaremaxEnv {
         self.context = (!done).then_some(obs.context);
         let d = step_info_to_dict(py, &info)?;
         d.bind(py).set_item("done", done)?;
-        Ok((obs.robot_feats, obs.action_mask, obs.task_feats, d))
+        let (rf, tf) = self.fit(obs.robot_feats, obs.task_feats);
+        Ok((rf, obs.action_mask, tf, d))
     }
 
     /// Apply an action (index into the masked candidate list). Returns
@@ -355,7 +370,8 @@ impl WaremaxEnv {
         self.context = (!done).then_some(obs.context);
         let d = step_info_to_dict(py, &info)?;
         d.bind(py).set_item("done", done)?;
-        Ok((obs.robot_feats, obs.action_mask, obs.task_feats, d))
+        let (rf, tf) = self.fit(obs.robot_feats, obs.task_feats);
+        Ok((rf, obs.action_mask, tf, d))
     }
 
     /// Rollout values of every valid action at the current decision. For each
@@ -364,11 +380,13 @@ impl WaremaxEnv {
     /// `horizon_s` simulated seconds later (or at the end of the episode if
     /// `horizon_s` is None). `samples=0` uses the episode's true future order
     /// stream (clairvoyant); `samples=k` averages over `k` futures resampled
-    /// with `sample_seed`. Returns (values, base_value, base_action): base_value
+    /// with `sample_seed`. `candidates` restricts the evaluation to these
+    /// action indices (the others are NaN). Returns (values, base_value,
+    /// base_action): base_value
     /// is the value of delegating the decision to `base` (`step_heuristic`),
     /// and base_action the candidate `base` would choose (None if none).
     /// Requires `snapshots=True`.
-    #[pyo3(signature = (base="nearest_robot", horizon_s=None, samples=0, sample_seed=0))]
+    #[pyo3(signature = (base="nearest_robot", horizon_s=None, samples=0, sample_seed=0, candidates=None))]
     fn rollout(
         &self,
         py: Python<'_>,
@@ -376,12 +394,14 @@ impl WaremaxEnv {
         horizon_s: Option<f64>,
         samples: u32,
         sample_seed: u64,
+        candidates: Option<Vec<usize>>,
     ) -> PyResult<(Vec<f64>, f64, Option<usize>)> {
         let cfg = RolloutConfig {
             base: heuristic(base)?,
             horizon_s,
             samples,
             sample_seed,
+            candidates,
         };
         let r = py.detach(|| self.env.rollout(&cfg)).map_err(snapshot_err)?;
         Ok((r.scores, r.base_score, r.base_action))
@@ -440,18 +460,21 @@ impl WaremaxEnv {
 }
 
 impl WaremaxEnv {
+    /// Size feature vectors for this env's layout. Only the all-zero terminal
+    /// observation (always built in the v0 layout) actually changes size.
+    fn fit(&self, mut rf: Vec<f32>, mut tf: Vec<f32>) -> (Vec<f32>, Vec<f32>) {
+        let v = self.env.obs_version();
+        rf.resize(MAX_ROBOTS * v.robot_feats(), 0.0);
+        tf.resize(v.task_feats(), 0.0);
+        (rf, tf)
+    }
+
     fn step_msg(&mut self, py: Python<'_>, msg: ActionMsg) -> PyResult<StepResult> {
         let res = py.detach(|| self.env.step(msg));
         self.context = (!res.done).then_some(res.obs.context);
         let info = step_info_to_dict(py, &res.info)?;
-        Ok((
-            res.obs.robot_feats,
-            res.obs.action_mask,
-            res.obs.task_feats,
-            res.reward,
-            res.done,
-            info,
-        ))
+        let (rf, tf) = self.fit(res.obs.robot_feats, res.obs.task_feats);
+        Ok((rf, res.obs.action_mask, tf, res.reward, res.done, info))
     }
 }
 

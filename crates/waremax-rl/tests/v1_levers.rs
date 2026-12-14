@@ -130,3 +130,45 @@ fn default_config_leaves_the_levers_off() {
     assert!(cfg.orders.urgent.is_none());
     assert!(!cfg.policies.task_allocation.consider_busy);
 }
+
+#[test]
+fn v1_observation_appends_speed_eta_and_slack() {
+    use waremax_rl::{ObsVersion, ROBOT_FEATS, ROBOT_FEATS_V1, TASK_FEATS, TASK_FEATS_V1};
+    let mut cfg = levers();
+    cfg.seed = 3;
+    let mut v0 = RlEnv::new(cfg.clone(), RewardConfig::default());
+    let mut v1 = RlEnv::new(cfg, RewardConfig::default()).with_obs_version(ObsVersion::V1);
+    let (mut a, mut b) = (v0.reset(3), v1.reset(3));
+    for _ in 0..30 {
+        assert_eq!(a.robot_feats.len(), 64 * ROBOT_FEATS);
+        assert_eq!(b.robot_feats.len(), 64 * ROBOT_FEATS_V1);
+        assert_eq!(b.task_feats.len(), TASK_FEATS_V1);
+        // The v0 features are unchanged, row by row.
+        assert_eq!(&b.task_feats[..TASK_FEATS], &a.task_feats[..]);
+        for (row, cand) in b.context.candidates.iter().enumerate() {
+            let (r0, r1) = (row * ROBOT_FEATS, row * ROBOT_FEATS_V1);
+            assert_eq!(
+                &b.robot_feats[r1..r1 + ROBOT_FEATS],
+                &a.robot_feats[r0..r0 + ROBOT_FEATS]
+            );
+            let speed = b.robot_feats[r1 + ROBOT_FEATS] as f64 * 3.0;
+            assert!((speed - 0.5).abs() < 1e-6 || (speed - 2.0).abs() < 1e-6);
+            let eta = (cand.est_travel_s / 120.0).clamp(0.0, 1.0) as f32;
+            assert_eq!(b.robot_feats[r1 + ROBOT_FEATS + 1], eta);
+        }
+        let slack = b.context.due_s.unwrap() - b.context.sim_time_s;
+        assert_eq!(
+            b.task_feats[TASK_FEATS],
+            (slack / 300.0).clamp(-1.0, 1.0) as f32
+        );
+        let (ra, rb) = (v0.step(ActionMsg::Choose(0)), v1.step(ActionMsg::Choose(0)));
+        assert_eq!(
+            ra.reward, rb.reward,
+            "the layout must not change the dynamics"
+        );
+        if ra.done {
+            break;
+        }
+        (a, b) = (ra.obs, rb.obs);
+    }
+}

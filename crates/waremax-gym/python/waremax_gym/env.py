@@ -148,6 +148,7 @@ class WaremaxAllocEnv(gym.Env):
         horizon_s: float | None = None,
         samples: int = 0,
         sample_seed: int = 0,
+        candidates: list[int] | None = None,
     ) -> tuple[np.ndarray, float, int | None]:
         """Rollout value of every valid action at the pending decision.
 
@@ -156,6 +157,8 @@ class WaremaxAllocEnv(gym.Env):
         service level ``horizon_s`` simulated seconds later (end of episode if
         ``None``). ``samples=0`` evaluates on the episode's actual future orders
         (clairvoyant); ``samples=k`` averages over ``k`` resampled futures.
+        ``candidates`` restricts the evaluation to these action indices (the
+        others are ``nan``).
 
         Returns ``(values, base_value, base_action)``: ``values`` has one entry per
         action (``nan`` where the action is masked); ``base_value`` is the value of
@@ -165,7 +168,7 @@ class WaremaxAllocEnv(gym.Env):
         or ``None``.
         """
         scores, base_value, base_action = self._env.rollout(
-            base, horizon_s, samples, sample_seed
+            base, horizon_s, samples, sample_seed, candidates
         )
         values = np.full(self.max_robots, np.nan)
         values[: len(scores)] = scores

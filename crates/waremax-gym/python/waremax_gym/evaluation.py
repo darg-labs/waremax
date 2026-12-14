@@ -8,9 +8,11 @@ v1 scenario selection), so both measure policies the same way. Policies:
   (``step_heuristic``), which reproduces the pure heuristic run exactly;
 - ``random_masked``: a uniformly random valid action, from
   ``numpy.random.default_rng(seed)``;
-- ``rollout:<base>`` or ``rollout:<base>:<samples>``: :class:`RolloutPolicy`
-  over ``<base>`` to the end of the episode, with the true future
-  (``samples`` = 0, the default) or ``samples`` resampled futures.
+- ``rollout:<base>[:<samples>[:<horizon>[:<top>]]]``: :class:`RolloutPolicy`
+  over ``<base>``, with the true future (``samples`` = 0, the default) or
+  ``samples`` resampled futures, a look-ahead of ``horizon`` simulated seconds
+  (``end``, the default, runs to the end of the episode) and at most ``top``
+  candidates evaluated per decision (default: all).
 """
 
 from __future__ import annotations
@@ -25,15 +27,19 @@ from waremax_gym.rollout import RolloutPolicy
 
 
 def parse_rollout(policy: str) -> RolloutPolicy | None:
-    """``rollout:<base>[:<samples>]`` -> RolloutPolicy, anything else -> None."""
+    """``rollout:<base>[:<samples>[:<horizon>[:<top>]]]`` -> RolloutPolicy, else None."""
     if not policy.startswith("rollout:"):
         return None
-    parts = policy.split(":")
-    base = parts[1]
+    parts = policy.split(":")[1:] + [""] * 3
+    base, samples, horizon, top = parts[:4]
     if base not in HEURISTICS:
         raise ValueError(f"unknown rollout base {base!r}")
-    samples = int(parts[2]) if len(parts) > 2 else 0
-    return RolloutPolicy(base=base, horizon_s=None, samples=samples)
+    return RolloutPolicy(
+        base=base,
+        samples=int(samples or 0),
+        horizon_s=None if horizon in ("", "end") else float(horizon),
+        max_candidates=int(top) if top else None,
+    )
 
 
 def run_episode(scenario_kwargs: dict, policy: str, seed: int, reward_mode: str = "routed") -> dict:

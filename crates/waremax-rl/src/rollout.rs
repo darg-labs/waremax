@@ -46,13 +46,18 @@ pub struct RolloutConfig {
     pub samples: u32,
     /// Seed of the sampled futures (ignored when `samples == 0`).
     pub sample_seed: u64,
+    /// Evaluate only these candidate indices (the others get `NaN`); `None`
+    /// evaluates every candidate. Restricting the candidate set is the usual
+    /// way to bound the cost of rollout with a large fleet.
+    pub candidates: Option<Vec<usize>>,
 }
 
 /// Rollout values of every candidate at one decision.
 #[derive(Debug, Clone)]
 pub struct RolloutScores {
     /// `scores[i]`: service level, in [0, 1], at the end of the horizon after
-    /// choosing candidate `i` (mean over sampled futures).
+    /// choosing candidate `i` (mean over sampled futures); `NaN` for a
+    /// candidate that was not evaluated.
     pub scores: Vec<f64>,
     /// Value of delegating this decision to the base heuristic itself
     /// (`ActionMsg::Heuristic(base)`). This can differ from
@@ -78,6 +83,7 @@ impl RolloutScores {
             .scores
             .iter()
             .copied()
+            .filter(|s| !s.is_nan())
             .fold(f64::NEG_INFINITY, f64::max);
         match self.scores.iter().position(|&s| s == best) {
             Some(i) if best > self.base_score => ActionMsg::Choose(i),
@@ -281,9 +287,19 @@ pub(crate) fn rollout_scores(
         Ok(total / futures.len() as f64)
     };
     let base_score = value(ActionMsg::Heuristic(cfg.base))?;
-    let scores = (0..n)
-        .map(|i| value(ActionMsg::Choose(i)))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut scores = vec![f64::NAN; n];
+    match &cfg.candidates {
+        None => {
+            for (i, s) in scores.iter_mut().enumerate() {
+                *s = value(ActionMsg::Choose(i))?;
+            }
+        }
+        Some(subset) => {
+            for &i in subset.iter().filter(|&&i| i < n) {
+                scores[i] = value(ActionMsg::Choose(i))?;
+            }
+        }
+    }
     Ok(RolloutScores {
         scores,
         base_score,

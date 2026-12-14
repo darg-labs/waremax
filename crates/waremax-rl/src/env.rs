@@ -18,7 +18,7 @@ use waremax_metrics::SimulationReport;
 use waremax_sim::{create_policies, SimulationRunner, SnapshotUnsupported};
 use waremax_testing::runner::build_world_from_config;
 
-use crate::observation::Observation;
+use crate::observation::{ObsVersion, Observation};
 use crate::policy::{HeuristicSet, PolicyState, RlPolicy};
 use crate::protocol::{ActionMsg, FinalMetrics, Heuristic, Message, StepInfo};
 use crate::reward::{self, RewardConfig};
@@ -45,6 +45,8 @@ pub struct RlEnv {
     /// that [`RlEnv::snapshot`] and [`RlEnv::rollout`] work (off by default:
     /// copying costs time and memory).
     snapshots: bool,
+    /// Observation layout.
+    obs_version: ObsVersion,
 
     // Live episode handles (None between episodes).
     obs_rx: Option<Receiver<Message>>,
@@ -171,6 +173,7 @@ impl RlEnv {
             scenario,
             reward_cfg,
             snapshots: false,
+            obs_version: ObsVersion::V0,
             obs_rx: None,
             action_tx: None,
             worker: None,
@@ -191,6 +194,17 @@ impl RlEnv {
     pub fn with_snapshots(mut self, on: bool) -> Self {
         self.snapshots = on;
         self
+    }
+
+    /// Use this observation layout for episodes started after this call.
+    pub fn with_obs_version(mut self, v: ObsVersion) -> Self {
+        self.obs_version = v;
+        self
+    }
+
+    /// The observation layout.
+    pub fn obs_version(&self) -> ObsVersion {
+        self.obs_version
     }
 
     /// Whether snapshots are enabled.
@@ -284,7 +298,8 @@ impl RlEnv {
     pub fn fork(&self) -> Result<(RlEnv, Observation, StepInfo), SnapshotError> {
         let snap = self.snapshot()?;
         let mut env = RlEnv::new(self.scenario.clone(), self.reward_cfg.clone())
-            .with_snapshots(self.snapshots);
+            .with_snapshots(self.snapshots)
+            .with_obs_version(self.obs_version);
         let (obs, info) = env.restore(&snap)?;
         Ok((env, obs, info))
     }
@@ -340,6 +355,7 @@ impl RlEnv {
         let ctx = WorkerCtx {
             reward_cfg: self.reward_cfg.clone(),
             snapshots: self.snapshots,
+            obs_version: self.obs_version,
             state: Arc::new(Mutex::new(state)),
             report_slot: self.shared_report.clone(),
             round_start: self.round_start.clone(),
@@ -465,6 +481,7 @@ impl Drop for RlEnv {
 struct WorkerCtx {
     reward_cfg: RewardConfig,
     snapshots: bool,
+    obs_version: ObsVersion,
     state: Arc<Mutex<PolicyState>>,
     report_slot: Arc<Mutex<Option<SimulationReport>>>,
     round_start: Arc<Mutex<RoundStartSlot>>,
@@ -483,7 +500,8 @@ fn run_worker(
     let obs_tx_terminal = obs_tx.clone();
     let policy = RlPolicy::new(obs_tx, action_rx, ctx.reward_cfg.clone(), ctx.state.clone())
         .with_round_log(ctx.round_log.clone())
-        .with_replay(replay);
+        .with_replay(replay)
+        .with_obs_version(ctx.obs_version);
 
     // Run to completion, then compute the final reward + metrics. The whole
     // thing is unwind-guarded so a simulator panic becomes a clean terminal

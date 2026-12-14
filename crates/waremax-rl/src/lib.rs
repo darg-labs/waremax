@@ -18,8 +18,8 @@ pub mod rollout;
 
 pub use env::{EnvSnapshot, RlEnv, SnapshotError, StepResult};
 pub use observation::{
-    CandidateInfo, DecisionContext, Observation, OrderInfo, MAX_OPEN_ORDERS, MAX_ROBOTS,
-    ROBOT_FEATS, TASK_FEATS,
+    CandidateInfo, DecisionContext, ObsVersion, Observation, OrderInfo, MAX_OPEN_ORDERS,
+    MAX_ROBOTS, ROBOT_FEATS, ROBOT_FEATS_V1, TASK_FEATS, TASK_FEATS_V1,
 };
 pub use policy::{PolicyState, RlPolicy};
 pub use protocol::{ActionMsg, FinalMetrics, Heuristic, Message, StepInfo};

@@ -64,7 +64,7 @@ fn best_including_busy(mut costs: Vec<(RobotId, f64, bool)>) -> Option<RobotId> 
 
 /// Penalty, in seconds, `auction` adds per unit of `queue_weight` for a robot
 /// that is still busy (with `consider_busy`).
-const BUSY_PENALTY_S: f64 = 60.0;
+const BUSY_PENALTY_S: f64 = 10.0;
 
 /// Weight `workload_balanced` gives to a robot's accumulated work (seconds of
 /// work per second of travel), with `consider_busy`.
@@ -233,7 +233,7 @@ impl AuctionPolicy {
 
     /// Let busy robots bid: a robot's bid is
     /// `travel_weight * (estimated seconds until it can reach the pickup)`
-    /// plus `queue_weight * 60 s` if it is busy. If a busy robot wins, the task
+    /// plus `queue_weight * 10 s` if it is busy. If a busy robot wins, the task
     /// is left pending for it.
     pub fn considering_busy(mut self, on: bool) -> Self {
         self.consider_busy = on;

@@ -178,6 +178,7 @@ fn oracle_rollout_value_matches_the_actual_continuation() {
                 horizon_s: None,
                 samples: 0,
                 sample_seed: 0,
+                candidates: None,
             };
             let scores = env.rollout(&cfg).expect("rollout");
             assert_eq!(scores.scores.len(), n);
@@ -221,6 +222,7 @@ fn rollout_is_deterministic_and_sampled_futures_are_seeded() {
         horizon_s: Some(120.0),
         samples: 2,
         sample_seed: 99,
+        candidates: None,
     };
     let a = env.rollout(&cfg).expect("rollout");
     let b = env.rollout(&cfg).expect("rollout");

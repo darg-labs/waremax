@@ -14,12 +14,14 @@ pub mod observation;
 pub mod policy;
 pub mod protocol;
 pub mod reward;
+pub mod rollout;
 
-pub use env::{RlEnv, StepResult};
+pub use env::{EnvSnapshot, RlEnv, SnapshotError, StepResult};
 pub use observation::{
     CandidateInfo, DecisionContext, Observation, OrderInfo, MAX_OPEN_ORDERS, MAX_ROBOTS,
     ROBOT_FEATS, TASK_FEATS,
 };
-pub use policy::RlPolicy;
+pub use policy::{PolicyState, RlPolicy};
 pub use protocol::{ActionMsg, FinalMetrics, Heuristic, Message, StepInfo};
 pub use reward::{RewardConfig, RewardMode, RewardSnapshot};
+pub use rollout::{service_level_at, RolloutConfig, RolloutScores};

@@ -15,14 +15,14 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 use waremax_config::ScenarioConfig;
 use waremax_core::RobotId;
 use waremax_metrics::SimulationReport;
-use waremax_policies::TaskAllocationPolicy;
-use waremax_sim::{create_policies, SimulationRunner};
+use waremax_sim::{create_policies, SimulationRunner, SnapshotUnsupported};
 use waremax_testing::runner::build_world_from_config;
 
 use crate::observation::Observation;
-use crate::policy::RlPolicy;
+use crate::policy::{HeuristicSet, PolicyState, RlPolicy};
 use crate::protocol::{ActionMsg, FinalMetrics, Heuristic, Message, StepInfo};
-use crate::reward::{self, RewardConfig, RewardSnapshot};
+use crate::reward::{self, RewardConfig};
+use crate::rollout::{self, RolloutConfig, RolloutScores};
 
 /// Result of a single `step`.
 #[derive(Debug, Clone)]
@@ -41,6 +41,10 @@ pub struct StepResult {
 pub struct RlEnv {
     scenario: ScenarioConfig,
     reward_cfg: RewardConfig,
+    /// Keep a copy of the simulator at the start of every dispatch round so
+    /// that [`RlEnv::snapshot`] and [`RlEnv::rollout`] work (off by default:
+    /// copying costs time and memory).
+    snapshots: bool,
 
     // Live episode handles (None between episodes).
     obs_rx: Option<Receiver<Message>>,
@@ -48,6 +52,117 @@ pub struct RlEnv {
     worker: Option<JoinHandle<()>>,
     shared_report: Arc<Mutex<Option<SimulationReport>>>,
     done: bool,
+
+    // Snapshot support, shared with the worker (see `run_worker`).
+    round_start: Arc<Mutex<RoundStartSlot>>,
+    round_log: Arc<Mutex<Vec<ActionMsg>>>,
+    /// Candidate robots of the decision currently awaiting an action.
+    candidates: Vec<RobotId>,
+    /// Simulated time of the decision currently awaiting an action.
+    decision_time_s: f64,
+    seed: u64,
+}
+
+/// The simulator and policy state captured just before a dispatch round.
+pub(crate) struct RoundStart {
+    pub(crate) runner: SimulationRunner,
+    pub(crate) state: PolicyState,
+}
+
+type RoundStartSlot = Option<Result<RoundStart, SnapshotUnsupported>>;
+
+/// How a worker obtains its simulator.
+enum Start {
+    /// Build the world from the scenario and initialise it (a fresh episode).
+    Fresh(Box<ScenarioConfig>),
+    /// Continue an already-running simulator (a restored snapshot).
+    Restore(Box<SimulationRunner>),
+}
+
+/// Why a snapshot or rollout could not be taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SnapshotError {
+    /// The env was built without snapshots (see [`RlEnv::with_snapshots`]).
+    Disabled,
+    /// No decision is awaiting an action (before `reset`, or after the end).
+    NoDecision,
+    /// A policy or distribution in the scenario cannot be copied.
+    Unsupported(String),
+    /// The snapshot was taken under a different reward mode.
+    RewardModeMismatch,
+}
+
+impl std::fmt::Display for SnapshotError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SnapshotError::Disabled => write!(f, "snapshots are disabled for this env"),
+            SnapshotError::NoDecision => write!(f, "no decision is awaiting an action"),
+            SnapshotError::Unsupported(what) => {
+                write!(f, "snapshot unsupported: {what} cannot be copied")
+            }
+            SnapshotError::RewardModeMismatch => {
+                write!(f, "snapshot was taken under a different reward mode")
+            }
+        }
+    }
+}
+
+impl std::error::Error for SnapshotError {}
+
+impl From<SnapshotUnsupported> for SnapshotError {
+    fn from(e: SnapshotUnsupported) -> Self {
+        SnapshotError::Unsupported(e.0)
+    }
+}
+
+/// The complete state of an episode at one decision, as returned by
+/// [`RlEnv::snapshot`]. Restoring it ([`RlEnv::restore`]) and applying the same
+/// actions reproduces the original continuation exactly: observations,
+/// rewards, `info` and the final report.
+///
+/// Internally it is the simulator as it was just before the current dispatch
+/// round started, plus the decisions already taken in that round, which a
+/// restore replays. (Decisions happen inside a round, part-way through an
+/// event, where the simulator cannot be copied; a round does not change the
+/// world until it ends, so replaying its first decisions is exact and cheap.)
+pub struct EnvSnapshot {
+    pub(crate) runner: SimulationRunner,
+    pub(crate) state: PolicyState,
+    pub(crate) prefix: Vec<ActionMsg>,
+    pub(crate) candidates: Vec<RobotId>,
+    pub(crate) decision_time_s: f64,
+    pub(crate) seed: u64,
+    pub(crate) reward_mode: crate::reward::RewardMode,
+}
+
+impl EnvSnapshot {
+    /// Simulated time of the snapshotted decision, seconds.
+    pub fn decision_time_s(&self) -> f64 {
+        self.decision_time_s
+    }
+
+    /// Seed of the episode the snapshot was taken from.
+    pub fn seed(&self) -> u64 {
+        self.seed
+    }
+
+    /// Number of valid actions (candidate robots) at the snapshotted decision.
+    pub fn num_candidates(&self) -> usize {
+        self.candidates.len()
+    }
+
+    /// An independent copy.
+    pub fn try_clone(&self) -> Result<Self, SnapshotError> {
+        Ok(Self {
+            runner: self.runner.try_clone()?,
+            state: self.state.try_clone()?,
+            prefix: self.prefix.clone(),
+            candidates: self.candidates.clone(),
+            decision_time_s: self.decision_time_s,
+            seed: self.seed,
+            reward_mode: self.reward_mode,
+        })
+    }
 }
 
 impl RlEnv {
@@ -55,12 +170,37 @@ impl RlEnv {
         Self {
             scenario,
             reward_cfg,
+            snapshots: false,
             obs_rx: None,
             action_tx: None,
             worker: None,
             shared_report: Arc::new(Mutex::new(None)),
             done: false,
+            round_start: Arc::new(Mutex::new(None)),
+            round_log: Arc::new(Mutex::new(Vec::new())),
+            candidates: Vec::new(),
+            decision_time_s: 0.0,
+            seed: 0,
         }
+    }
+
+    /// Enable or disable snapshots for episodes started after this call.
+    ///
+    /// With snapshots on, the worker copies the simulator at the start of every
+    /// dispatch round. That does not change trajectories, only cost.
+    pub fn with_snapshots(mut self, on: bool) -> Self {
+        self.snapshots = on;
+        self
+    }
+
+    /// Whether snapshots are enabled.
+    pub fn snapshots_enabled(&self) -> bool {
+        self.snapshots
+    }
+
+    /// The scenario this env runs.
+    pub fn scenario(&self) -> &ScenarioConfig {
+        &self.scenario
     }
 
     /// Whether the current episode has ended.
@@ -86,87 +226,126 @@ impl RlEnv {
         // Drain and join any previous episode.
         self.abort_and_join();
 
+        let mut scenario = self.scenario.clone();
+        scenario.seed = seed;
+        let heuristics = heuristics_for(&scenario);
+        self.seed = seed;
+        self.launch(
+            Start::Fresh(Box::new(scenario)),
+            PolicyState::new(heuristics),
+            Vec::new(),
+        )
+    }
+
+    /// A snapshot of the episode at the decision currently awaiting an action.
+    /// Requires an env built [`with_snapshots`](RlEnv::with_snapshots).
+    pub fn snapshot(&self) -> Result<EnvSnapshot, SnapshotError> {
+        let (runner, state) = {
+            let slot = self.round_start.lock().unwrap();
+            let rs = self.current_round(&slot)?;
+            (rs.runner.try_clone()?, rs.state.try_clone()?)
+        };
+        Ok(EnvSnapshot {
+            runner,
+            state,
+            prefix: self.round_log.lock().unwrap().clone(),
+            candidates: self.candidates.clone(),
+            decision_time_s: self.decision_time_s,
+            seed: self.seed,
+            reward_mode: self.reward_cfg.mode,
+        })
+    }
+
+    /// End the current episode (if any) and continue from `snapshot` instead.
+    /// Returns the snapshotted decision's observation and info, like
+    /// [`RlEnv::reset_with_info`]. The snapshot is not consumed and can be
+    /// restored again.
+    pub fn restore(
+        &mut self,
+        snapshot: &EnvSnapshot,
+    ) -> Result<(Observation, StepInfo), SnapshotError> {
+        if snapshot.reward_mode != self.reward_cfg.mode {
+            return Err(SnapshotError::RewardModeMismatch);
+        }
+        let runner = snapshot.runner.try_clone()?;
+        let state = snapshot.state.try_clone()?;
+        self.abort_and_join();
+        self.seed = snapshot.seed;
+        Ok(self.launch(
+            Start::Restore(Box::new(runner)),
+            state,
+            snapshot.prefix.clone(),
+        ))
+    }
+
+    /// A new, independent env positioned at the decision currently awaiting
+    /// an action in this one, with its observation and info. This env is not
+    /// affected.
+    pub fn fork(&self) -> Result<(RlEnv, Observation, StepInfo), SnapshotError> {
+        let snap = self.snapshot()?;
+        let mut env = RlEnv::new(self.scenario.clone(), self.reward_cfg.clone())
+            .with_snapshots(self.snapshots);
+        let (obs, info) = env.restore(&snap)?;
+        Ok((env, obs, info))
+    }
+
+    /// Rollout values of every valid action at the current decision: for each
+    /// candidate `i`, the simulator is copied, action `i` is applied, and the
+    /// rest of the horizon is played by `cfg.base`. See [`crate::rollout`].
+    pub fn rollout(&self, cfg: &RolloutConfig) -> Result<RolloutScores, SnapshotError> {
+        let slot = self.round_start.lock().unwrap();
+        let rs = self.current_round(&slot)?;
+        let prefix = self.round_log.lock().unwrap().clone();
+        rollout::rollout_scores(
+            &rs.runner,
+            &rs.state,
+            &prefix,
+            self.candidates.len(),
+            self.decision_time_s,
+            cfg,
+        )
+        .map_err(SnapshotError::from)
+    }
+
+    fn current_round<'a>(&self, slot: &'a RoundStartSlot) -> Result<&'a RoundStart, SnapshotError> {
+        if !self.snapshots {
+            return Err(SnapshotError::Disabled);
+        }
+        if self.done || self.action_tx.is_none() {
+            return Err(SnapshotError::NoDecision);
+        }
+        match slot {
+            Some(Ok(rs)) => Ok(rs),
+            Some(Err(e)) => Err(e.clone().into()),
+            None => Err(SnapshotError::NoDecision),
+        }
+    }
+
+    /// Spawn a worker for `start` and wait for its first message.
+    fn launch(
+        &mut self,
+        start: Start,
+        state: PolicyState,
+        replay: Vec<ActionMsg>,
+    ) -> (Observation, StepInfo) {
         let (obs_tx, obs_rx) = bounded::<Message>(1);
         let (action_tx, action_rx) = bounded::<ActionMsg>(1);
 
-        let mut scenario = self.scenario.clone();
-        scenario.seed = seed;
-        let duration = scenario.simulation.duration_minutes;
-        let warmup = scenario.simulation.warmup_minutes;
+        // Reset the shared slots for this episode. New Arcs, so a worker that
+        // is somehow still alive cannot write into them.
+        self.shared_report = Arc::new(Mutex::new(None));
+        self.round_start = Arc::new(Mutex::new(None));
+        self.round_log = Arc::new(Mutex::new(Vec::new()));
 
-        let reward_cfg = self.reward_cfg.clone();
-        let snapshot: Arc<Mutex<RewardSnapshot>> = Arc::new(Mutex::new(RewardSnapshot::default()));
-        let snapshot_for_terminal = snapshot.clone();
-
-        // Reset the shared report slot for this episode.
-        let report_slot = self.shared_report.clone();
-        *report_slot.lock().unwrap() = None;
-
-        let obs_tx_terminal = obs_tx.clone();
-        let last_choice: Arc<Mutex<Option<RobotId>>> = Arc::new(Mutex::new(None));
-        let last_choice_terminal = last_choice.clone();
-
-        let worker = thread::spawn(move || {
-            let policy = RlPolicy::new(obs_tx, action_rx, reward_cfg.clone(), snapshot)
-                .with_heuristics(heuristics_for(&scenario))
-                .with_last_choice(last_choice);
-            let mut world = build_world_from_config(&scenario);
-            world.policies.task_allocation = Box::new(policy);
-            // Attribution-shaped reward needs the per-task delay attribution
-            // collector running.
-            if reward_cfg.mode.needs_attribution() {
-                world.attribution_collector.enable();
-            }
-            let mut runner = SimulationRunner::new(world, duration, warmup);
-
-            // Run to completion, then compute the final reward + metrics. The
-            // whole thing is unwind-guarded so a simulator panic becomes a clean
-            // terminal rather than a poisoned/hung channel.
-            let result = catch_unwind(AssertUnwindSafe(|| {
-                let report = runner.run();
-                let w = runner.world();
-                let attribution = if w.attribution_collector.is_enabled() {
-                    Some(&w.attribution_collector)
-                } else {
-                    None
-                };
-                let final_snap = reward::snapshot_from(&w.orders, &w.tasks, attribution);
-                let open = open_orders(&w.orders, report.duration_s);
-                (report, final_snap, open)
-            }));
-
-            let terminal = match result {
-                Ok((report, final_snap, open)) => {
-                    let prev = snapshot_for_terminal.lock().unwrap().clone();
-                    let reward = reward::delta(&prev, &final_snap, &reward_cfg);
-                    let info = StepInfo {
-                        completed_delta: final_snap.completed as i64 - prev.completed as i64,
-                        late_delta: final_snap.late as i64 - prev.late as i64,
-                        lateness_delta_s: final_snap.cum_lateness_s - prev.cum_lateness_s,
-                        pending: final_snap.pending,
-                        sim_time_s: report.duration_s,
-                        prev_choice: last_choice_terminal.lock().unwrap().map(|r| r.0),
-                        final_metrics: Some(final_metrics(&report, open)),
-                        errored: false,
-                    };
-                    *report_slot.lock().unwrap() = Some(report);
-                    (reward, info)
-                }
-                Err(_) => {
-                    let info = StepInfo {
-                        errored: true,
-                        ..Default::default()
-                    };
-                    (0.0, info)
-                }
-            };
-
-            let _ = obs_tx_terminal.send(Message::Terminal {
-                obs: Observation::zeros(),
-                reward: terminal.0,
-                info: terminal.1,
-            });
-        });
+        let ctx = WorkerCtx {
+            reward_cfg: self.reward_cfg.clone(),
+            snapshots: self.snapshots,
+            state: Arc::new(Mutex::new(state)),
+            report_slot: self.shared_report.clone(),
+            round_start: self.round_start.clone(),
+            round_log: self.round_log.clone(),
+        };
+        let worker = thread::spawn(move || run_worker(start, ctx, obs_tx, action_rx, replay));
 
         self.obs_rx = Some(obs_rx);
         self.action_tx = Some(action_tx);
@@ -176,7 +355,10 @@ impl RlEnv {
         // Receive the first message (the first decision, or a terminal if the
         // episode produced no allocation decisions at all).
         match self.obs_rx.as_ref().unwrap().recv() {
-            Ok(Message::Decision { obs, info, .. }) => (obs, info),
+            Ok(Message::Decision { obs, info, .. }) => {
+                self.note_decision(&obs, &info);
+                (obs, info)
+            }
             Ok(Message::Terminal { obs, info, .. }) => {
                 self.done = true;
                 self.join_worker();
@@ -187,6 +369,11 @@ impl RlEnv {
                 (Observation::zeros(), StepInfo::default())
             }
         }
+    }
+
+    fn note_decision(&mut self, obs: &Observation, info: &StepInfo) {
+        self.candidates.clone_from(&obs.candidate_robot_ids);
+        self.decision_time_s = info.sim_time_s;
     }
 
     /// Apply an action and advance to the next decision (or episode end).
@@ -212,12 +399,15 @@ impl RlEnv {
         }
 
         match self.obs_rx.as_ref().unwrap().recv() {
-            Ok(Message::Decision { obs, reward, info }) => StepResult {
-                obs,
-                reward,
-                done: false,
-                info,
-            },
+            Ok(Message::Decision { obs, reward, info }) => {
+                self.note_decision(&obs, &info);
+                StepResult {
+                    obs,
+                    reward,
+                    done: false,
+                    info,
+                }
+            }
             Ok(Message::Terminal { obs, reward, info }) => {
                 self.done = true;
                 self.join_worker();
@@ -271,9 +461,119 @@ impl Drop for RlEnv {
     }
 }
 
+/// Everything a worker shares with its env.
+struct WorkerCtx {
+    reward_cfg: RewardConfig,
+    snapshots: bool,
+    state: Arc<Mutex<PolicyState>>,
+    report_slot: Arc<Mutex<Option<SimulationReport>>>,
+    round_start: Arc<Mutex<RoundStartSlot>>,
+    round_log: Arc<Mutex<Vec<ActionMsg>>>,
+}
+
+/// Body of the simulation worker thread: run the episode to the horizon with
+/// an [`RlPolicy`] in charge of allocation, then send the terminal message.
+fn run_worker(
+    start: Start,
+    ctx: WorkerCtx,
+    obs_tx: Sender<Message>,
+    action_rx: Receiver<ActionMsg>,
+    replay: Vec<ActionMsg>,
+) {
+    let obs_tx_terminal = obs_tx.clone();
+    let policy = RlPolicy::new(obs_tx, action_rx, ctx.reward_cfg.clone(), ctx.state.clone())
+        .with_round_log(ctx.round_log.clone())
+        .with_replay(replay);
+
+    // Run to completion, then compute the final reward + metrics. The whole
+    // thing is unwind-guarded so a simulator panic becomes a clean terminal
+    // rather than a poisoned/hung channel.
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let mut runner = match start {
+            Start::Fresh(scenario) => {
+                let duration = scenario.simulation.duration_minutes;
+                let warmup = scenario.simulation.warmup_minutes;
+                let mut world = build_world_from_config(&scenario);
+                // Attribution-shaped reward needs the per-task delay
+                // attribution collector running.
+                if ctx.reward_cfg.mode.needs_attribution() {
+                    world.attribution_collector.enable();
+                }
+                let mut runner = SimulationRunner::new(world, duration, warmup);
+                runner.initialize();
+                runner
+            }
+            Start::Restore(runner) => *runner,
+        };
+        runner.world_mut().policies.task_allocation = Box::new(policy);
+
+        loop {
+            if ctx.snapshots && runner.next_is_dispatch() {
+                // Copy the simulator before the round: snapshots taken at any
+                // decision of this round restart from here and replay the
+                // round's earlier decisions (`round_log`).
+                let copy = runner.try_clone().and_then(|r| {
+                    let state = ctx.state.lock().unwrap().try_clone()?;
+                    Ok(RoundStart { runner: r, state })
+                });
+                *ctx.round_start.lock().unwrap() = Some(copy);
+                ctx.round_log.lock().unwrap().clear();
+            }
+            if !runner.step() {
+                break;
+            }
+        }
+        let report = runner.report();
+        let w = runner.world();
+        let attribution = if w.attribution_collector.is_enabled() {
+            Some(&w.attribution_collector)
+        } else {
+            None
+        };
+        let final_snap = reward::snapshot_from(&w.orders, &w.tasks, attribution);
+        let open = open_orders(&w.orders, report.duration_s);
+        (report, final_snap, open)
+    }));
+    // Release the round copy (it can be large) before the terminal handshake.
+    *ctx.round_start.lock().unwrap() = None;
+
+    let terminal = match result {
+        Ok((report, final_snap, open)) => {
+            let st = ctx.state.lock().unwrap();
+            let prev = &st.reward_snap;
+            let reward = reward::delta(prev, &final_snap, &ctx.reward_cfg);
+            let info = StepInfo {
+                completed_delta: final_snap.completed as i64 - prev.completed as i64,
+                late_delta: final_snap.late as i64 - prev.late as i64,
+                lateness_delta_s: final_snap.cum_lateness_s - prev.cum_lateness_s,
+                pending: final_snap.pending,
+                sim_time_s: report.duration_s,
+                prev_choice: st.last_choice.map(|r| r.0),
+                final_metrics: Some(final_metrics(&report, open)),
+                errored: false,
+            };
+            *ctx.report_slot.lock().unwrap() = Some(report);
+            (reward, info)
+        }
+        Err(_) => {
+            let info = StepInfo {
+                errored: true,
+                ..Default::default()
+            };
+            (0.0, info)
+        }
+    };
+
+    let _ = obs_tx_terminal.send(Message::Terminal {
+        obs: Observation::zeros(),
+        reward: terminal.0,
+        info: terminal.1,
+    });
+}
+
 /// One instance of every built-in heuristic, built by the same factory and from
 /// the same policy config (e.g. auction weights) as a pure heuristic run.
-fn heuristics_for(scenario: &ScenarioConfig) -> Vec<(Heuristic, Box<dyn TaskAllocationPolicy>)> {
+fn heuristics_for(scenario: &ScenarioConfig) -> HeuristicSet {
     Heuristic::ALL
         .into_iter()
         .map(|h| {
@@ -285,7 +585,7 @@ fn heuristics_for(scenario: &ScenarioConfig) -> Vec<(Heuristic, Box<dyn TaskAllo
 }
 
 /// (open, open and overdue) order counts at simulated time `end_s`.
-fn open_orders(
+pub(crate) fn open_orders(
     orders: &std::collections::HashMap<waremax_core::OrderId, waremax_entities::Order>,
     end_s: f64,
 ) -> (u32, u32) {
@@ -300,7 +600,10 @@ fn open_orders(
     (open, overdue)
 }
 
-fn final_metrics(report: &SimulationReport, (open, overdue): (u32, u32)) -> FinalMetrics {
+pub(crate) fn final_metrics(
+    report: &SimulationReport,
+    (open, overdue): (u32, u32),
+) -> FinalMetrics {
     // Prefer SLA-based on-time rate / lateness when available, matching the
     // `metrics_from_report` path on the Python side so the comparison table is
     // apples-to-apples. Fall back to completed-vs-late when no SLA data.

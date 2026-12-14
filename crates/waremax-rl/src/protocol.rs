@@ -103,7 +103,7 @@ impl Heuristic {
 }
 
 /// A message from the agent to the simulation worker.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionMsg {
     /// Choose the candidate at this index into `Observation::candidate_robot_ids`.
     /// An out-of-range index allocates no robot, like [`ActionMsg::NoOp`].

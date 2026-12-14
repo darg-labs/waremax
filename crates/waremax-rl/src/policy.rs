@@ -6,35 +6,86 @@
 //! action. Control is inverted without touching the event handler: from the
 //! simulator's perspective this is just another allocation policy.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crossbeam_channel::{Receiver, Sender};
+use crossbeam_channel::{bounded, Receiver, Sender};
 use waremax_core::{RobotId, TaskId};
 use waremax_policies::{PolicyContext, TaskAllocationPolicy};
+use waremax_sim::SnapshotUnsupported;
 
 use crate::observation::build_observation;
 use crate::protocol::{ActionMsg, Heuristic, Message, StepInfo};
 use crate::reward::{self, RewardConfig, RewardMode, RewardSnapshot};
+
+/// Built-in heuristic instances an agent can delegate a decision to.
+pub type HeuristicSet = Vec<(Heuristic, Box<dyn TaskAllocationPolicy>)>;
+
+/// Copy a heuristic set, including each heuristic's internal state.
+pub(crate) fn clone_heuristics(h: &HeuristicSet) -> Result<HeuristicSet, SnapshotUnsupported> {
+    h.iter()
+        .map(|(kind, p)| {
+            p.clone_box()
+                .map(|b| (*kind, b))
+                .ok_or_else(|| SnapshotUnsupported(p.name().to_string()))
+        })
+        .collect()
+}
+
+/// Mutable per-episode state of an [`RlPolicy`]. Kept separate from the
+/// channels so a snapshot can copy it and a restored episode can resume from it.
+pub struct PolicyState {
+    /// Aggregates at the previous decision; the next reward is the delta from it.
+    pub reward_snap: RewardSnapshot,
+    /// Routed mode only: the controllable cost of the *previous* decision,
+    /// charged to it by emitting it with the reward returned for that action.
+    pub pending_cost: f32,
+    /// Built-in heuristics the agent can delegate a decision to
+    /// ([`ActionMsg::Heuristic`]); one stateful instance each per episode.
+    pub heuristics: HeuristicSet,
+    /// Robot returned by the most recent decision.
+    pub last_choice: Option<RobotId>,
+}
+
+impl PolicyState {
+    pub fn new(heuristics: HeuristicSet) -> Self {
+        Self {
+            reward_snap: RewardSnapshot::default(),
+            pending_cost: 0.0,
+            heuristics,
+            last_choice: None,
+        }
+    }
+
+    /// Deep copy, including the heuristics' internal state.
+    pub fn try_clone(&self) -> Result<Self, SnapshotUnsupported> {
+        Ok(Self {
+            reward_snap: self.reward_snap.clone(),
+            pending_cost: self.pending_cost,
+            heuristics: clone_heuristics(&self.heuristics)?,
+            last_choice: self.last_choice,
+        })
+    }
+}
 
 /// Allocation policy driven by an external agent over channels.
 pub struct RlPolicy {
     obs_tx: Sender<Message>,
     action_rx: Receiver<ActionMsg>,
     reward_cfg: RewardConfig,
-    /// Shared with the env so the terminal reward delta can be computed against
-    /// the last decision's snapshot. Interior mutability is required because the
-    /// trait method takes `&self` and the trait is `Sync`.
-    snapshot: Arc<Mutex<RewardSnapshot>>,
-    /// Routed mode only: the controllable cost of the *previous* decision,
-    /// charged to it by emitting it with the reward returned for that action.
-    pending_decision_cost: Mutex<f32>,
-    /// Built-in heuristics the agent can delegate a decision to
-    /// ([`ActionMsg::Heuristic`]); one stateful instance each per episode.
-    heuristics: Vec<(Heuristic, Box<dyn TaskAllocationPolicy>)>,
-    /// Robot returned by the most recent decision; shared with the env so the
-    /// terminal step can report it too.
-    last_choice: Arc<Mutex<Option<RobotId>>>,
+    /// Shared with the env worker, which reads it for the terminal reward and
+    /// copies it at the start of each dispatch round for snapshots. Interior
+    /// mutability is required because the trait method takes `&self` and the
+    /// trait is `Sync`.
+    state: Arc<Mutex<PolicyState>>,
+    /// Actions to apply, in order, before consulting the agent again. Used to
+    /// restore a snapshot taken in the middle of a dispatch round: the round is
+    /// re-run from its start and the decisions already taken are replayed.
+    replay: Mutex<VecDeque<ActionMsg>>,
+    /// Every action applied in the current dispatch round (cleared by the env
+    /// worker at the start of each round); a snapshot records it as the replay.
+    round_log: Arc<Mutex<Vec<ActionMsg>>>,
     /// Set once the agent sends [`ActionMsg::Abort`]: every later decision
     /// returns `None` without consulting the agent, so the worker runs the
     /// rest of the (discarded) episode to the horizon without channel traffic.
@@ -46,32 +97,28 @@ impl RlPolicy {
         obs_tx: Sender<Message>,
         action_rx: Receiver<ActionMsg>,
         reward_cfg: RewardConfig,
-        snapshot: Arc<Mutex<RewardSnapshot>>,
+        state: Arc<Mutex<PolicyState>>,
     ) -> Self {
         Self {
             obs_tx,
             action_rx,
             reward_cfg,
-            snapshot,
-            pending_decision_cost: Mutex::new(0.0),
-            heuristics: Vec::new(),
-            last_choice: Arc::new(Mutex::new(None)),
+            state,
+            replay: Mutex::new(VecDeque::new()),
+            round_log: Arc::new(Mutex::new(Vec::new())),
             aborted: AtomicBool::new(false),
         }
     }
 
-    /// Provide the heuristic instances used for [`ActionMsg::Heuristic`].
-    pub fn with_heuristics(
-        mut self,
-        heuristics: Vec<(Heuristic, Box<dyn TaskAllocationPolicy>)>,
-    ) -> Self {
-        self.heuristics = heuristics;
+    /// Share the per-round action log with the caller.
+    pub fn with_round_log(mut self, log: Arc<Mutex<Vec<ActionMsg>>>) -> Self {
+        self.round_log = log;
         self
     }
 
-    /// Share the "last robot chosen" slot with the caller.
-    pub fn with_last_choice(mut self, slot: Arc<Mutex<Option<RobotId>>>) -> Self {
-        self.last_choice = slot;
+    /// Apply these actions to the next decisions without consulting the agent.
+    pub fn with_replay(self, actions: Vec<ActionMsg>) -> Self {
+        *self.replay.lock().unwrap() = actions.into();
         self
     }
 
@@ -112,55 +159,66 @@ impl TaskAllocationPolicy for RlPolicy {
         // controllable cost (charged to the action that incurred it).
         let cur = reward::snapshot_from(ctx.orders, ctx.tasks, ctx.attribution);
         let (reward, info) = {
-            let mut prev = self.snapshot.lock().unwrap();
-            let mut reward = reward::delta(&prev, &cur, &self.reward_cfg);
+            let mut st = self.state.lock().unwrap();
+            let mut reward = reward::delta(&st.reward_snap, &cur, &self.reward_cfg);
             if self.reward_cfg.mode == RewardMode::Routed {
-                reward -= *self.pending_decision_cost.lock().unwrap();
+                reward -= st.pending_cost;
             }
             let info = StepInfo {
-                completed_delta: cur.completed as i64 - prev.completed as i64,
-                late_delta: cur.late as i64 - prev.late as i64,
-                lateness_delta_s: cur.cum_lateness_s - prev.cum_lateness_s,
+                completed_delta: cur.completed as i64 - st.reward_snap.completed as i64,
+                late_delta: cur.late as i64 - st.reward_snap.late as i64,
+                lateness_delta_s: cur.cum_lateness_s - st.reward_snap.cum_lateness_s,
                 pending: cur.pending,
                 sim_time_s: ctx.current_time.as_seconds(),
-                prev_choice: self.last_choice.lock().unwrap().map(|r| r.0),
+                prev_choice: st.last_choice.map(|r| r.0),
                 final_metrics: None,
                 errored: false,
             };
-            *prev = cur;
+            st.reward_snap = cur;
             (reward, info)
         };
 
-        // Hand the decision to the agent and block for its action. A send/recv
+        // A replayed action is applied without consulting the agent. Otherwise
+        // hand the decision to the agent and block for its action. A send/recv
         // error means the env was dropped mid-episode: bail out gracefully.
-        if self
-            .obs_tx
-            .send(Message::Decision { obs, reward, info })
-            .is_err()
-        {
-            return None;
-        }
+        let replayed = self.replay.lock().unwrap().pop_front();
+        let action = match replayed {
+            Some(a) => a,
+            None => {
+                if self
+                    .obs_tx
+                    .send(Message::Decision { obs, reward, info })
+                    .is_err()
+                {
+                    return None;
+                }
+                self.action_rx.recv().unwrap_or(ActionMsg::Abort)
+            }
+        };
 
-        let chosen = match self.action_rx.recv() {
-            Ok(ActionMsg::Choose(i)) => candidate_ids.get(i).copied(),
-            Ok(ActionMsg::Heuristic(h)) => self
+        let mut st = self.state.lock().unwrap();
+        let chosen = match action {
+            ActionMsg::Choose(i) => candidate_ids.get(i).copied(),
+            ActionMsg::Heuristic(h) => st
                 .heuristics
                 .iter()
                 .find(|(kind, _)| *kind == h)
                 .and_then(|(_, policy)| policy.allocate(ctx, task_id)),
-            Ok(ActionMsg::NoOp) => None,
-            Ok(ActionMsg::Abort) | Err(_) => {
+            ActionMsg::NoOp => None,
+            ActionMsg::Abort => {
                 self.aborted.store(true, Ordering::Relaxed);
                 None
             }
         };
-        *self.last_choice.lock().unwrap() = chosen;
+        if !matches!(action, ActionMsg::Abort) {
+            self.round_log.lock().unwrap().push(action);
+        }
+        st.last_choice = chosen;
 
         // Routed mode: compute the controllable cost of THIS assignment and
         // stash it so it is charged to this action on the next reward emission.
         if self.reward_cfg.mode == RewardMode::Routed {
-            let cost = self.routed_decision_cost(ctx, task_id, chosen);
-            *self.pending_decision_cost.lock().unwrap() = cost;
+            st.pending_cost = self.routed_decision_cost(ctx, task_id, chosen);
         }
 
         chosen
@@ -168,5 +226,22 @@ impl TaskAllocationPolicy for RlPolicy {
 
     fn name(&self) -> &'static str {
         "rl_agent"
+    }
+
+    /// The copy kept inside a world snapshot is inert: it is never consulted,
+    /// because restoring a snapshot installs a fresh `RlPolicy` built from the
+    /// snapshot's [`PolicyState`]. It allocates nothing if it ever is.
+    fn clone_box(&self) -> Option<Box<dyn TaskAllocationPolicy>> {
+        let (obs_tx, _) = bounded(1);
+        let (_, action_rx) = bounded(1);
+        Some(Box::new(Self {
+            obs_tx,
+            action_rx,
+            reward_cfg: self.reward_cfg.clone(),
+            state: Arc::new(Mutex::new(PolicyState::new(Vec::new()))),
+            replay: Mutex::new(VecDeque::new()),
+            round_log: Arc::new(Mutex::new(Vec::new())),
+            aborted: AtomicBool::new(true),
+        }))
     }
 }

@@ -276,7 +276,7 @@ def _orders(s: dict) -> str:
 
 
 def select_original(stats: list[dict]) -> list[dict]:
-    """The rule as fixed before the sweep: band picks, then fill to five, at
+    """The rule as fixed before any rollout was run: band picks, then fill to five, at
     most two per layout."""
     ok = [s for s in stats if s["candidate"] not in REFERENCE and qualifies(s)[0]]
     gap = lambda s: s["causal_vs_best"][0]  # noqa: E731
@@ -356,7 +356,7 @@ def report(rows: list[dict]) -> str:
         "heuristic's mean: easy ≥ 75%, medium 50–75%, hard < 50%. The selection takes the "
         "qualifying candidate with the largest causal − best-heuristic gap in each band, then "
         "fills up to five with the largest remaining gaps, adding none to a layout that already "
-        "has two (as fixed before the sweep; amended below). Rollouts were skipped for some candidates that were already saturated or "
+        "has two (as fixed before any rollout was run; amended below). Rollouts were skipped for some candidates that were already saturated or "
         "failed (1) on the screen; they cannot qualify.",
         "",
         "| candidate | random | best heuristic (base) | rollout causal | rollout oracle "

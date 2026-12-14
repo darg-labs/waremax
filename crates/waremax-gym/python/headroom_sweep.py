@@ -492,9 +492,10 @@ def report_hard(rows: list[dict]) -> str:
         "(≥ 10%). This stage selects only from the hard band (best heuristic < 50%): the "
         "qualifying candidate with the largest causal − best-heuristic gap, then the next "
         f"largest gaps, up to {HARD_MAX_SELECTED} and at most two per layout. Rollouts were "
-        "skipped for candidates that already failed (1) or (4), were saturated on the screen, "
-        f"or whose best heuristic averaged more than {HARD_MAX_DECISIONS:,} decisions per "
-        "episode; they cannot qualify (or were too costly to roll out).",
+        "skipped for candidates that already failed (1) or (4) on the screen, whose best "
+        "heuristic was outside the hard band (this stage cannot select them), or whose best "
+        f"heuristic averaged more than {HARD_MAX_DECISIONS:,} decisions per episode (too "
+        "costly to roll out).",
         "",
         "| candidate | random | best heuristic (base) | rollout causal | rollout oracle "
         "| base − random | causal − base | oracle − base | base decisions / episode "
@@ -561,6 +562,10 @@ def main():
                                    if r["candidate"] == c and r["policy"] == "random_masked")
             if c not in REFERENCE and args.require_separation and rnd < 10.0:
                 print(f"skip {c}: masked-random at {rnd:.1f}% (collapsed, criterion 4)")
+                continue
+            if hard and band(m) != "hard":
+                print(f"skip {c}: best heuristic at {m:.1f}% is outside the hard band "
+                      "(this stage cannot select it)")
                 continue
             dec = mean_decisions(rows, c, base)
             if hard and dec > HARD_MAX_DECISIONS:

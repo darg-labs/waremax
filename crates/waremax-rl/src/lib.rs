@@ -16,7 +16,10 @@ pub mod protocol;
 pub mod reward;
 
 pub use env::{RlEnv, StepResult};
-pub use observation::{Observation, MAX_ROBOTS, ROBOT_FEATS, TASK_FEATS};
+pub use observation::{
+    CandidateInfo, DecisionContext, Observation, OrderInfo, MAX_OPEN_ORDERS, MAX_ROBOTS,
+    ROBOT_FEATS, TASK_FEATS,
+};
 pub use policy::RlPolicy;
-pub use protocol::{ActionMsg, FinalMetrics, Message, StepInfo};
+pub use protocol::{ActionMsg, FinalMetrics, Heuristic, Message, StepInfo};
 pub use reward::{RewardConfig, RewardMode, RewardSnapshot};

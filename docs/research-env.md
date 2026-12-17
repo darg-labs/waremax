@@ -101,8 +101,9 @@ JSON (`{"travel": 1, "workload": 1}`) or as their label
 (`score(travel=1, workload=1)`). `score(travel=1)` alone is greedy by
 travel time, close to `auction`, which also weighs busy robots.
 
-Queue length is not a weight: a candidate robot is idle by definition, and
-its queue length was 0 at every decision of the exploratory scan.
+Queue length is not a weight: a candidate robot is idle by definition, so
+its queue length is always 0 (a test checks this over a whole shift of each
+research scenario).
 
 ## Seed split
 

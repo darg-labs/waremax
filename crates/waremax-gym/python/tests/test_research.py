@@ -131,6 +131,21 @@ def test_score_rule_is_deterministic_and_named_policies_match_the_benchmark():
     assert auction["orders_completed"] == report["orders_completed"]
 
 
+def test_candidate_queue_length_is_always_zero():
+    """Why queue length is not a weight: candidates are idle, so their queue is empty."""
+    for scenario in R.RESEARCH_SCENARIOS:
+        env = waremax_gym.WaremaxAllocEnv(reward_mode="sparse", observation_version=1,
+                                          **waremax_gym.scenario_kwargs(scenario))
+        obs, _ = env.reset(seed=2000)
+        done, n = False, 0
+        while not done:
+            cands = env.decision_context()["candidates"]
+            assert all(c["queue_len"] == 0 for c in cands)
+            obs, _, done, _, _ = env.step(R._score_action(env, obs, (1.0, 0, 0, 0, 0)))
+            n += 1
+        assert n > 100
+
+
 # -- claims and the reward table --------------------------------------------------------------
 
 

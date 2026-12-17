@@ -289,6 +289,19 @@ def summarize(rows: list[dict]) -> str:
                    f"reward (p = {t['p']:.3g}; careful higher in {t['wins']}, equal in "
                    f"{t['ties']}, lower in {t['losses']} of {t['n']} episodes).")
         out.append("")
+    if "careful" in by:
+        out += ["### Careful scientist against every other agent", "",
+                "Reward difference careful − agent, paired by episode (mean ± 95% CI).", "",
+                "| agent | careful − agent | p | careful higher / equal / lower |",
+                "|---|---|---|---|"]
+        for a in agents:
+            if a == "careful":
+                continue
+            t = paired_test([f(by["careful"][e]["reward"]) for e in eps],
+                            [f(by[a][e]["reward"]) for e in eps])
+            out.append(f"| {a} | {t['mean']:+.3f} ± {t['ci']:.3f} | {t['p']:.3g} "
+                       f"| {t['wins']} / {t['ties']} / {t['losses']} |")
+        out.append("")
     # By question kind.
     out += ["### By question kind", "",
             "| agent | kind | episodes | reward | confirmed | refuted | unconfirmed "
@@ -329,7 +342,7 @@ def _meta() -> str:
     except OSError:
         commit = "unknown"
     return (
-        f"Generated {datetime.now(timezone.utc):%Y-%m-%d} by `research_baselines.py` at commit "
+        f"Summary written {datetime.now(timezone.utc):%Y-%m-%d} by `research_baselines.py` at commit "
         f"`{commit or 'unknown'}` (waremax-gym {waremax_gym.__version__}, Python "
         f"{platform.python_version()}, {platform.system()} {platform.machine()}).\n\n"
     )
@@ -345,8 +358,21 @@ def main():
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--out-dir", type=Path, default=RESULTS_DIR)
     ap.add_argument("--out-name", default="research_v0")
+    ap.add_argument("--summarize-only", action="store_true",
+                    help="rewrite the Markdown summary from the existing CSV")
     args = ap.parse_args()
 
+    if args.summarize_only:
+        csv_path = args.out_dir / f"{args.out_name}.csv"
+        rows = list(csv.DictReader(open(csv_path)))
+        md = (f"# Waremax/Research-v0 scripted baselines\n\n{_meta()}"
+              f"Rewritten from the existing `{csv_path.name}` (`--summarize-only`); the rows "
+              "were not re-run.\n\n"
+              f"Budget {args.budget} experiments, {args.n_sealed} sealed seeds per episode.\n\n"
+              + summarize(rows))
+        (args.out_dir / f"{args.out_name}.md").write_text(md)
+        print(md)
+        return
     eps = list(range(args.first_episode, args.first_episode + args.episodes))
     tasks = [(e, args.agents, args.budget, args.n_sealed) for e in eps]
     rows: list[dict] = []

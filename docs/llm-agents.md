@@ -207,13 +207,23 @@ and small:
   this is also `auction`'s choice: the `nearest prefix` agent reproduces
   `auction` exactly on every seed.
 
-Model and runtime: **Qwen2.5-3B-Instruct**, the `Q4_K_M` GGUF from
-`Qwen/Qwen2.5-3B-Instruct-GGUF` (sha256 `626b4a66…5c62d`), served by
+Model and runtime: **Qwen2.5-3B-Instruct**, the `Q4_K_M` GGUF
+(`qwen2.5-3b-instruct-q4_k_m.gguf`, 2,104,932,768 bytes) from
+`Qwen/Qwen2.5-3B-Instruct-GGUF` at revision
+`7dabda4d13d513e3e842b20f0d435c732f172cbe`, sha256
+`626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d`, served by
 llama.cpp `llama-server` build b13171 (CPU build, `--jinja`, 8 threads,
 16k context, one slot), on a shared 24-core machine (Intel i9-12950HX, load
 average 50–90 from other jobs). No GPU. Prompt processing ran at about
 8–11 tokens/s and generation at about 1.5–2 tokens/s, so a turn took about
 two minutes and an episode 17–34 minutes.
+
+The run recorded the sha256 only in shortened form (`626b4a66…5c62d`). The
+full value above is the file's LFS sha256 in the Hugging Face API
+(`https://huggingface.co/api/models/Qwen/Qwen2.5-3B-Instruct-GGUF?blobs=true`),
+which matches both recorded ends; the revision is the repository's commit
+there, unchanged since 2024-09-20, so it is the one the run downloaded in
+December 2026. The weights are not redistributed here.
 
 ```bash
 llama-server -m qwen2.5-3b-instruct-q4_k_m.gguf --port 8095 -t 8 -c 16384 -np 1 --jinja

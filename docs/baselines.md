@@ -486,6 +486,40 @@ uncontrollable delay (8 training seeds each). Welch's t = 1.45 and two-sided
 p ≈ 0.17, computed from `runs.csv`, so the difference is not significant at
 the 5% level.
 
+## Seed split
+
+Every v0 and v1 number on this page is measured on the **benchmark seeds**,
+which nothing is chosen, tuned or selected on. The other seed sets are
+disjoint from them:
+
+| set | seeds | used by | what it is used for |
+|---|---|---|---|
+| benchmark | 1000–1029 | `benchmark.py` (all 30), `train_ppo_v1.py` evaluation (all 30), the LLM baseline (1000–1009), the v0 PPO grid's evaluation (1000–1007), `learning_curves.py` evaluation (from 1000; 1000–1003 by default) | reporting only |
+| selection | 2000–2009 | `headroom_sweep.py` (the v1 sweep and the stage-3 hard-band sweep) | choosing the `-v1` scenarios and the rollout base heuristic |
+| feasibility probe | 3000 | one `auction` episode before stage 3 ([`headroom.md`](headroom.md#a-hard-band-stage-3)) | checking that the `xl` layout builds |
+| training | the training seed (0–2; 0–7 for two Congested cells), then draws from `numpy.random.default_rng(training seed)` | `train_ppo.py`, `train_ppo_v1.py`, `experiments.py`, `learning_curves.py` | PPO training episodes |
+
+[`test_seed_split.py`](../crates/waremax-gym/python/tests/test_seed_split.py)
+enforces this in CI. It fails if the sweep schedules a seed outside 2000–2009
+(running its job planner for every phase and stage), if the committed sweep
+CSVs contain one, if a selection module mentions a benchmark seed, if a
+training script uses a benchmark seed for anything but its evaluation seeds,
+or if the first 100,000 training episode seeds of training seeds 0–7 reach a
+benchmark or selection seed (it also checks, on a real env, that training
+resets follow that stream). `Waremax/Research-v0` has its own split
+(selection 2000–2999, sealed 7000–7999), checked by `test_research.py`.
+
+Limits of the split:
+
+- **The v0 PPO grid has no selection seeds.** Every configuration is
+  evaluated on 1000–1007 and every one is reported; "best PPO configuration"
+  in the tables above is picked on those same seeds, so read it as the best
+  of the reported rows, not as a held-out result.
+- **No part of the benchmark comes from a held-out generator setting.** The
+  selection and benchmark seeds draw from the same scenario distributions,
+  and all four v1 scenarios share one layout family
+  ([`headroom.md`](headroom.md#limitations)).
+
 ## Known issues
 
 - **On v0, `auction` and `workload_balanced` equal `nearest_robot`.** In the v0

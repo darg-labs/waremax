@@ -153,7 +153,8 @@ def test_json_action_client_and_turn_notice():
     replies = iter([
         {"tool": "run_experiment", "arguments": {"policy": "auction", "seed": 2000}},
         "not json",
-        {"tool": "submit", "arguments": {"direction": "inconclusive", "policy": "auction"}},
+        {"tool": "submit", "arguments": {"direction": "inconclusive", "policy": "auction",
+                                         "ci_low": -1, "ci_high": 1}},
     ])
 
     def respond(body):
@@ -183,3 +184,6 @@ def test_json_action_client_and_turn_notice():
     assert "Only 8 turn(s) left" in hr._notice(2, 10, 8) and hr._notice(1, 10, 0) == ""
     schema = hr._action_schema()
     assert [b["properties"]["tool"]["const"] for b in schema["anyOf"]] == list(hr.RESEARCH_TOOLS)
+    sub = schema["anyOf"][hr.RESEARCH_TOOLS.index("submit")]["properties"]["arguments"]
+    assert sub["required"] == ["direction", "ci_low", "ci_high", "policy"]
+    assert hr.RESEARCH_TOOL_SCHEMAS["submit"]["parameters"]["required"] == ["direction"]

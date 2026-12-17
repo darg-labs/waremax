@@ -107,12 +107,24 @@ RESEARCH_TOOL_SCHEMAS = {
 RESEARCH_TOOLS = tuple(RESEARCH_TOOL_SCHEMAS)
 
 
+#: Arguments the ``json`` action format requires on top of the tool schemas: a
+#: submission always states an interval and a policy (the policy is ignored for
+#: comparison questions, as in :meth:`ResearchSession.submit`).
+JSON_REQUIRED = {"submit": ["direction", "ci_low", "ci_high", "policy"]}
+
+
+def _params(name: str) -> dict:
+    params = dict(RESEARCH_TOOL_SCHEMAS[name]["parameters"])
+    params["required"] = JSON_REQUIRED.get(name, params["required"])
+    return params
+
+
 def _action_schema() -> dict:
     """JSON schema of one action: ``{"tool": <name>, "arguments": {...}}``, one
     branch per tool with that tool's argument schema."""
     branches = []
     for name in RESEARCH_TOOLS:
-        params = RESEARCH_TOOL_SCHEMAS[name]["parameters"]
+        params = _params(name)
         props = {k: {kk: vv for kk, vv in v.items() if kk != "description"}
                  for k, v in params["properties"].items()}
         branches.append({
@@ -135,7 +147,7 @@ def json_action_instructions() -> str:
              '{"tool": <tool name>, "arguments": {...}} and nothing else:']
     for name in RESEARCH_TOOLS:
         spec = RESEARCH_TOOL_SCHEMAS[name]
-        params = spec["parameters"]
+        params = _params(name)
         args = ", ".join(f"{k}{'' if k in params['required'] else '?'}: {v['type']}"
                          + (f" ({v['description']})" if v.get("description") else "")
                          for k, v in params["properties"].items())
@@ -150,7 +162,8 @@ class JsonActionClient(h.ChatClient):
     The endpoint gets no ``tools``; the system prompt is extended with
     :func:`json_action_instructions`, and the reply is constrained with
     ``response_format`` to :func:`_action_schema` (llama.cpp turns the schema
-    into a grammar). Past actions are shown as the assistant's JSON and tool
+    into a grammar; :data:`JSON_REQUIRED` makes a submission state its interval
+    and policy). Past actions are shown as the assistant's JSON and tool
     results as user messages. The reply is converted back into one tool call,
     so :func:`run_research_episode` and its validity accounting are unchanged;
     a reply that is not a JSON object with a known tool still counts as a turn

@@ -1,0 +1,13 @@
+# Everything the CI workflow installs with pip, besides the packages built
+# from this repository (waremax-gym, waremax-openenv). Compile with:
+#   uv pip compile --universal --python-version 3.10 \
+#       crates/waremax-gym/requirements/ci.in -o crates/waremax-gym/requirements/ci.txt
+maturin>=1.7,<2.0
+numpy
+gymnasium>=1.0
+pytest
+# LLM-agent integrations job
+transformers
+openenv>=1.0
+fastmcp>=2
+uvicorn>=0.24

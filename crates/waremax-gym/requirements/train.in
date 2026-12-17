@@ -1,0 +1,14 @@
+# The PPO training stack (train_ppo.py, train_ppo_v1.py, experiments.py,
+# learning_curves.py) with CPU-only torch. Not used by CI. Compile with:
+#   uv pip compile --universal --python-version 3.10 \
+#       --index-url https://pypi.org/simple \
+#       --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match \
+#       crates/waremax-gym/requirements/train.in -o crates/waremax-gym/requirements/train.txt
+maturin>=1.7,<2.0
+numpy
+gymnasium>=1.4.0
+torch
+stable-baselines3>=2.9.2
+sb3-contrib>=2.9.2
+matplotlib
+pytest

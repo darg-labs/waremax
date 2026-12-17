@@ -70,7 +70,7 @@ jobs:
         run: |
           python -m venv .venv
           . .venv/bin/activate
-          pip install maturin numpy "gymnasium>=1.0" pytest
+          pip install -c crates/waremax-gym/requirements/ci.txt maturin numpy "gymnasium>=1.0" pytest
           maturin develop -m crates/waremax-gym/Cargo.toml --release
       - name: Env checker, episode and operator tests
         run: |
@@ -110,9 +110,9 @@ jobs:
         run: |
           python -m venv .venv
           . .venv/bin/activate
-          pip install maturin pytest transformers
+          pip install -c crates/waremax-gym/requirements/ci.txt maturin pytest transformers
           maturin develop -m crates/waremax-gym/Cargo.toml --release
-          pip install -e integrations/openenv
+          pip install -c crates/waremax-gym/requirements/ci.txt -e integrations/openenv
       - name: OpenEnv server end-to-end (scripted agent over WebSocket)
         run: |
           . .venv/bin/activate

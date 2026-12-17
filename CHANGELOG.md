@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `Waremax/Research-v0` (experimental): an environment whose output is a
+  claim. The agent runs up to 40 experiments on selection seeds
+  (2000–2999) with named heuristics or a weighted scoring rule, then
+  submits a policy and a claim that the world checks on 30 sealed seeds
+  (7000–7999, drawn at submission) against `auction` and masked-random:
+  confirmed +1, overclaim −2, inconclusive 0, plus the sealed effect for
+  search questions. Gymnasium env, text tools (`ResearchSession`), an LLM
+  harness (`integrations/llm_baseline/waremax_llm_research.py`, scripted
+  tests only), tests that experiments never reach sealed seeds, and six
+  scripted baselines over 30 episodes (`research_baselines.py`,
+  `results/research_v0.{csv,md}`). See `docs/research-env.md`.
+- `CLAIMS.md`, a claim ledger (Research-v0 numbers so far), and a
+  "What doesn't work yet" section in the README.
 - `Waremax/MixedFleetTight30s-v1`, a hard-band v1 scenario (every order due
   30 s after arrival), selected by a separate sweep stage under the v1 rule
   without its amendment (`headroom_sweep.py --stage hard`,

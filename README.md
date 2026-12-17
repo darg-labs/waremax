@@ -15,6 +15,7 @@
 [Environment](docs/environment.md) ·
 [Baselines](docs/baselines.md) ·
 [LLM agents](docs/llm-agents.md) ·
+[Research-v0](docs/research-env.md) ·
 [Research](#research) ·
 [Documentation](https://docs.skelfresearch.com/waremax/) ·
 [Cite](#citation)
@@ -32,6 +33,7 @@
 - **Snapshots and rollout.** A running episode can be copied at any decision and continued along other actions, bit-for-bit. A one-step rollout policy built on this gives a search-based reference above the heuristics ([`docs/headroom.md`](docs/headroom.md)).
 - **Heuristic baselines** (nearest-robot, least-busy, round-robin, auction, workload-balanced) that the environment can delegate to. A run that delegates every decision reproduces the pure-Rust heuristic run exactly.
 - **Delay attribution**: each task's cycle time split into assignment wait, travel, station queue, congestion and service, usable as a reward signal.
+- **A research environment** (experimental): `Waremax/Research-v0`, where an agent runs experiments and submits a claim that the world checks on sealed seeds. See [below](#research-v0-claims-checked-on-sealed-seeds-experimental).
 - **An LLM-agent tool interface** (experimental): the same simulator behind text tools, an OpenEnv MCP server and a TRL `environment_factory` adapter, scored from deterministic KPIs. See [`docs/llm-agents.md`](docs/llm-agents.md).
 - **Simulation tooling** for operations questions: a CLI for runs, parameter sweeps, A/B tests (Welch's t) and reports.
 
@@ -197,6 +199,23 @@ python crates/waremax-gym/python/experiments.py --train-seeds 3 --eval-seeds 8 -
 
 `waremax_gym.WarehouseOperator` puts the simulator behind six text tools (`get_state`, `query_orders`, `assign_task`, `defer_task`, `advance_time`, `finish`). The reward is the end-of-shift service level computed by the simulator, and every episode can be replayed exactly from its action log. The operator is also served as an [OpenEnv](https://github.com/meta-pytorch/OpenEnv) MCP environment ([`integrations/openenv`](integrations/openenv)) and wrapped for TRL's `environment_factory` ([`integrations/trl`](integrations/trl)). CI drives these with scripted agents and calls no model. The first LLM baseline is a floor: [`integrations/llm_baseline`](integrations/llm_baseline) drives the tools from any OpenAI-compatible endpoint, and Qwen2.5-3B-Instruct (Q4_K_M, llama.cpp on CPU) making the first 10 decisions of MixedFleetUrgent-v1 and MixedFleetTight-v1 (10 seeds each) made 99.2% valid tool calls but picked the fastest robot in only 20.5% of multi-candidate assignments (random 6%, nearest-robot 100%); its end-of-shift service level is not distinguishable from a random prefix's. Details and limits: [`docs/llm-agents.md`](docs/llm-agents.md).
 
+## Research-v0: claims checked on sealed seeds (experimental)
+
+`Waremax/Research-v0` is an environment where the agent's output is a **claim**, and the world checks it. Each episode poses one research question about a `-v1` scenario, such as "find a dispatch policy that beats `auction` on MixedFleetTight-v1" or "is `nearest_robot` better than `auction` on MixedFleetUrgent-v1?". The agent spends a budget of 40 simulated shifts on **selection seeds** (2000–2999), trying named heuristics or a weighted scoring rule over travel time, distance, robot speed, due-time urgency and workload. It then submits a policy and a claim (a direction and a 95% interval for the effect, in service-level points). The world runs the policy, the reference and the controls (`auction`, masked-random) on 30 **sealed seeds** (drawn from 7000–7999 at submission; tests check that no experiment can reach them), and scores the claim from the paired difference and its 95% interval: confirmed +1, overclaim −2, inconclusive 0, plus the policy's sealed gain for search questions. It is a Gymnasium env (`gym.make("Waremax/Research-v0")`, `Dict` action and text-plus-numbers observation) and a set of text tools (`waremax_gym.ResearchSession`) that the [LLM harness](integrations/llm_baseline/waremax_llm_research.py) can drive. One episode costs about 11–17 CPU seconds.
+
+Scripted baselines over 30 episodes (reward mean ± 95% CI; [`research_v0.csv`](crates/waremax-gym/python/results/research_v0.csv), [`research_v0.md`](crates/waremax-gym/python/results/research_v0.md)):
+
+| agent | reward | overclaim rate |
+|---|---|---|
+| careful scientist (grid screen, then claims only what 12–20 fresh selection seeds support) | +0.380 ± 0.303 | 3% (1/30) |
+| always inconclusive | +0.136 ± 0.108 | 0% |
+| always claims "beats" | −0.864 ± 0.569 | 60% (18/30) |
+| random claim | −1.176 ± 0.374 | 53% (16/30) |
+| overfitter (best of 18 on 2 seeds, claims its observed gain) | −1.504 ± 0.328 | 83% (25/30) |
+| oracle (privileged: reads the sealed seeds; an optimistic ceiling) | +0.773 ± 0.264 | 0% |
+
+The careful scientist beats the overfitter by +1.884 ± 0.475 reward, paired by episode (higher in 26 of 30), although the policies they submit are about as good: the difference is the claims. The contract, the reward table, the seed split and the limits are in [`docs/research-env.md`](docs/research-env.md). No LLM or learned agent has been evaluated on it yet.
+
 ## Research
 
 WareMax was built to study when learned policies beat heuristics for warehouse dispatching. The accompanying paper (unpublished) is *“When Does Learning to Dispatch Help? A Deterministic Benchmark and a Controllability Principle for Reward Design in Warehouse Robotics.”* The findings below come from the committed experiment grid under [`crates/waremax-gym/python/results/`](crates/waremax-gym/python/results): MaskablePPO, 40k timesteps, 3 training seeds (8 for two Congested rows), each evaluated on seeds 1000–1007. See [`docs/baselines.md`](docs/baselines.md#ppo-results-committed) for the tables and provenance.
@@ -206,6 +225,16 @@ WareMax was built to study when learned policies beat heuristics for warehouse d
 3. **Learned dispatchers match but do not beat strong heuristics here.** In none of the four scenarios does a PPO configuration have a higher mean on-time rate than the best heuristic, and state-blind round-robin has the highest or tied-highest heuristic mean in all four. The new masked-random baseline shows why: these scenarios offer little dispatching leverage. **Scope:** these four scenarios, allocation-only control, a 40k-step budget and 3–8 training seeds. Larger budgets, other architectures or regimes where dispatching has more leverage may change this.
 
 A learning-curve figure (candidate vs. flattened MLP) is at [`learning_curves.pdf`](crates/waremax-gym/python/results/learning_curves.pdf).
+
+## What doesn't work yet
+
+- **The v0 scenarios do not separate good from random dispatching.** Masked-random matches the best heuristic on all four ([`docs/baselines.md`](docs/baselines.md#v0-baselines)); use the `-v1` scenarios.
+- **Learned agents stay below the best heuristic.** The committed PPO runs (40k–50k steps, 3 training seeds) beat masked-random on v1 but not `auction`; longer or better-designed training has not been tried.
+- **The rollout references are expensive.** About 0.1–0.8 s per decision, minutes per shift ([`docs/headroom.md`](docs/headroom.md#cost-of-rollout)); the scenario-selection rule was amended once after seeing the sweep data.
+- **The LLM baseline is a floor.** One small local model, 10 decisions per shift, 10 seeds; its end-of-shift score is not distinguishable from a random prefix ([`docs/llm-agents.md`](docs/llm-agents.md)).
+- **Research-v0 has only scripted results.** No LLM or learned agent has been run; the ten-question menu is fixed (and memorisable); against `auction` the policy family offers little to discover, so those questions mostly test restraint; the strict confirmation rule leaves a third of the careful scientist's directional claims unconfirmed; selection and sealed seeds share one distribution. Details: [`docs/research-env.md`](docs/research-env.md#what-doesnt-work-yet).
+- **Determinism across platforms is untested.** CI runs Linux x86-64 only ([`docs/environment.md`](docs/environment.md#seeds-and-determinism)).
+- **The claim ledger is partial.** [`CLAIMS.md`](CLAIMS.md) covers the Research-v0 numbers; the earlier numbers in this README and `docs/` link to their result files but have no ledger rows yet.
 
 ## Simulator CLI
 
@@ -364,6 +393,8 @@ Start with `routed` (per-decision controllable cost, the default). `attribution`
 - [Environment contract](docs/environment.md): observations, actions, masking, rewards, episode end, seeds
 - [Baselines](docs/baselines.md): heuristic and masked-random results, committed PPO results
 - [LLM agents](docs/llm-agents.md) (experimental)
+- [Research-v0: claims checked on sealed seeds](docs/research-env.md) (experimental)
+- [Claim ledger](CLAIMS.md)
 - [System architecture](docs/system-architecture.md)
 - [Simulation model](docs/simulation-model.md)
 - [Dispatching policies](docs/dispatching-policies.md)

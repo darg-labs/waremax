@@ -206,8 +206,10 @@ class ScriptedAgent:
 # -- one episode -------------------------------------------------------------------
 
 
-def _coerce_args(name: str, raw) -> tuple[dict | None, str]:
-    """Parse and type-check tool arguments. Returns (kwargs, error)."""
+def _coerce_args(name: str, raw, schemas: dict | None = None) -> tuple[dict | None, str]:
+    """Parse and type-check tool arguments against ``schemas`` (default: the
+    operator tools). Returns (kwargs, error)."""
+    schemas = TOOL_SCHEMAS if schemas is None else schemas
     if raw is None or raw == "":
         args = {}
     elif isinstance(raw, dict):
@@ -219,9 +221,9 @@ def _coerce_args(name: str, raw) -> tuple[dict | None, str]:
             return None, "arguments are not valid JSON"
     if not isinstance(args, dict):
         return None, "arguments must be a JSON object"
-    props = TOOL_SCHEMAS[name]["parameters"]["properties"]
+    props = schemas[name]["parameters"]["properties"]
     out = {}
-    for key in TOOL_SCHEMAS[name]["parameters"]["required"]:
+    for key in schemas[name]["parameters"]["required"]:
         if key not in args:
             return None, f"missing required argument {key!r}"
     for key, spec in props.items():

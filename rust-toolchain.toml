@@ -1,0 +1,7 @@
+# The toolchain CI builds, lints and tests with. The MSRV job overrides it
+# with RUSTUP_TOOLCHAIN=1.89 (see .github/workflows/ci.yml and
+# `rust-version` in Cargo.toml).
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

@@ -8,6 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `CLAIMS.md` now covers every number in the README, `docs/` and this
+  changelog (v0/v1 baselines, headroom sweeps, PPO, the LLM floor,
+  Research-v0), with evidence file, command, commit and hardware, and lists
+  the numbers that have no receipt. `test_claims.py` recomputes the derived
+  numbers from the committed CSVs.
+- A seed split for v0/v1 (`docs/baselines.md#seed-split`) and
+  `test_seed_split.py`, which fails if the headroom sweep or a training
+  script reads the benchmark seeds 1000–1029.
+- `rust-toolchain.toml` (1.100.1, the version CI uses; the MSRV job keeps
+  1.89) and Python constraints in `crates/waremax-gym/requirements/`
+  (`ci.txt`, which CI installs from, and `train.txt`).
+- A reproduction receipt (`results/reproduction_2026-12-17.md`): the v0
+  baselines re-run byte-identical, and the v1 heuristic and masked-random rows
+  identical except wall time; the longer random-prefix check of the LLM
+  baseline is re-run and committed (`results/llm_v1_prefix_check.csv`).
+- README: a one-line thesis, the headline result with its receipt, and a map
+  of every top-level path.
+
 - `Waremax/Research-v0` (experimental): an environment whose output is a
   claim. The agent runs up to 40 experiments on selection seeds
   (2000–2999) with named heuristics or a weighted scoring rule, then
@@ -19,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tests only), tests that experiments never reach sealed seeds, and six
   scripted baselines over 30 episodes (`research_baselines.py`,
   `results/research_v0.{csv,md}`). See `docs/research-env.md`.
-- `CLAIMS.md`, a claim ledger (Research-v0 numbers so far), and a
+- `CLAIMS.md`, a claim ledger (Research-v0 numbers at first), and a
   "What doesn't work yet" section in the README.
 - `Waremax/MixedFleetTight30s-v1`, a hard-band v1 scenario (every order due
   30 s after arrival), selected by a separate sweep stage under the v1 rule
@@ -93,6 +111,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remains as an import shim.
 
 ### Fixed
+- Four derived numbers in `docs/` corrected against the committed CSVs (see
+  `git log` for `docs: correct four derived numbers`). The full GGUF sha256
+  and Hugging Face revision of the LLM-floor model are in
+  `docs/llm-agents.md` (it was shortened before).
+- The user-guide pages in `documentation/` that show example output say
+  their numbers are illustrative.
 - The simulation report summed per-robot and per-station values in hash-map
   order, so the last bits of aggregates such as `robot_utilization` could differ
   between runs of the same seed. They are now summed in id order. Trajectories

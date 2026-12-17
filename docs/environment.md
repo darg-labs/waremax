@@ -51,6 +51,12 @@ consecutive decisions varies.
 | `Waremax/MixedFleetTightPeak-v1` | `peak_hours` | 12 min | 1 min | v1 common, 12 orders/min | benchmark (v1) |
 | `Waremax/MixedFleetTight30s-v1` | `peak_hours` | 12 min | 0.5 min | v1 common, 9 orders/min | benchmark (v1, hard band) |
 
+`import waremax_gym` also registers `Waremax/Research-v0` (experimental), a
+different kind of environment built on these scenarios: the agent runs
+experiments on selection seeds and submits a policy and a claim that the
+world checks on sealed seeds. Its contract is in
+[`research-env.md`](research-env.md), not on this page.
+
 **v1 common settings:** 40 robots alternating between 0.5 and 2.0 m/s
 (`robot_speeds=[0.5, 2.0]`), `consider_busy_robots=True` (so `auction` and
 `workload_balanced` also weigh busy robots), and `observation_version=1`

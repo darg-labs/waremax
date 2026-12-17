@@ -215,7 +215,8 @@ Model and runtime: **Qwen2.5-3B-Instruct**, the `Q4_K_M` GGUF
 llama.cpp `llama-server` build b13171 (CPU build, `--jinja`, 8 threads,
 16k context, one slot), on a shared 24-core machine (Intel i9-12950HX, load
 average 50–90 from other jobs). No GPU. Prompt processing ran at about
-8–11 tokens/s and generation at about 1.5–2 tokens/s, so a turn took about
+8–11 tokens/s and generation at about 1.5–2 tokens/s (read from the
+`llama-server` log, which is not committed), so a turn took about
 two minutes and an episode 17–34 minutes.
 
 The run recorded the sha256 only in shortened form (`626b4a66…5c62d`). The
@@ -286,7 +287,8 @@ What this shows, and what it does not:
   throughout, and the nearest prefix reproduces `auction` exactly. In a
   separate check with the scripted agents on Tight, giving the random prefix
   30 decisions gave +4.7 ± 6.9 and 100 decisions −5.0 ± 8.7 against `auction`
-  throughout. None of the LLM's Δ are distinguishable from zero.
+  throughout ([`llm_v1_prefix_check.csv`](../crates/waremax-gym/python/results/llm_v1_prefix_check.csv),
+  [receipt](../crates/waremax-gym/python/results/reproduction_2026-12-17.md)). None of the LLM's Δ are distinguishable from zero.
 - **Is it worse than random?** On the end-of-shift score the model is not
   distinguishable from the random prefix on either scenario (Urgent
   +0.2 ± 2.0, Tight −5.7 ± 11.9). The Tight mean is pulled down by one seed:

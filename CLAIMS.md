@@ -1,33 +1,189 @@
 # Claim ledger
 
-Every row is a number stated in the README or `docs/`, with the file that
-proves it, the command that produced it, the commit and the hardware.
+Every row is a number stated in the README, `docs/` or `CHANGELOG.md`, with
+the file that proves it, the command that produced it, the commit and the
+hardware. Paths under `results/` are in
+[`crates/waremax-gym/python/results/`](crates/waremax-gym/python/results).
 
-**Scope.** This ledger currently covers the `Waremax/Research-v0` numbers
-(README section "Research-v0" and [`docs/research-env.md`](docs/research-env.md)).
-The earlier numbers in the README and `docs/` (v0/v1 baselines, headroom
-sweep, PPO, LLM floor) link to their result files in place but have no rows
-here yet; see "What doesn't work yet" in the README.
+**Scope.** Measured numbers in [`README.md`](README.md), every page of
+[`docs/`](docs) and [`CHANGELOG.md`](CHANGELOG.md). Not claims, so not
+listed: design constants and scenario parameters (fleet sizes, speeds, due
+times, horizons, arrival rates, seed ranges, reward weights, budgets; they
+are defined in [`scenarios.py`](crates/waremax-gym/python/waremax_gym/scenarios.py),
+[`research.py`](crates/waremax-gym/python/waremax_gym/research.py) and the
+scenario YAML), version numbers, and the roadmap. The user-guide site in
+[`documentation/`](documentation) shows example CLI output with illustrative
+numbers, marked as such on every page that shows them; it reports no results.
 
-Format: claim → evidence file → command → commit → hardware. Codes used in
-the table:
+**How to check a row.** Tables copied from a generated summary (`results/*.md`)
+can be compared with that file directly. Numbers computed from raw CSVs when
+the docs were written are recomputed by
+[`test_claims.py`](crates/waremax-gym/python/tests/test_claims.py) (codes
+**T:** below), which CI runs on every push. The non-rollout v0 and v1 rows
+were re-run from a fresh clone on 2026-12-17 and match the committed CSVs
+([`reproduction_2026-12-17.md`](crates/waremax-gym/python/results/reproduction_2026-12-17.md), code **X**).
+
+## Codes
+
+**Evidence**
+
+| code | file(s) |
+|---|---|
+| E-v0 | `results/baselines_v0.md` (generated summary) and `baselines_v0.csv` (one row per scenario, policy, seed) |
+| E-v1 | `results/baselines_v1.md` and `baselines_v1.csv` (MixedFleetUrgent, MixedFleetTight, MixedFleetTightPeak) |
+| E-v1h | `results/baselines_v1_hard.md` and `baselines_v1_hard.csv` (MixedFleetTight30s) |
+| E-sw | `results/headroom_sweep_v1.md` and `headroom_sweep_v1.csv` (the v1 sweep, selection seeds) |
+| E-swh | `results/headroom_sweep_hard.md` and `headroom_sweep_hard.csv` (stage 3) |
+| E-ppo1 | `results/ppo_v1.md` and `ppo_v1.csv` |
+| E-ppo0 | `results/runs.csv` (one row per configuration and training seed), `results/tables.md`, `results/summary.csv` |
+| E-lc | `results/learning_curves.csv` and `learning_curves.pdf` |
+| E-llm | `results/llm_v1.md`, `llm_v1.csv` (one row per agent and episode), `llm_v1.jsonl` (the agent's decisions) |
+| E-pre | `results/llm_v1_prefix_check.csv` |
+| E-res | `results/research_v0.md`, `research_v0.csv`, `research_v0_timing.md` |
+
+**Commands** (from the repository root, after `pip install ./crates/waremax-gym`,
+with `PYTHONPATH=crates/waremax-gym/python`)
+
+| code | command |
+|---|---|
+| K-v0 | `python crates/waremax-gym/python/benchmark.py --seeds 30 --jobs 8 --check-committed` |
+| K-v1 | `python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 16 --scenarios MixedFleetUrgent MixedFleetTight MixedFleetTightPeak` |
+| K-v1h | `python crates/waremax-gym/python/benchmark.py --version 1 --seeds 30 --jobs 8 --scenarios MixedFleetTight30s --out-name baselines_v1_hard` |
+| K-sw | the `headroom_sweep.py` `screen` / `rollout` / `select` sequence in [`docs/headroom.md`](docs/headroom.md#reproducing) |
+| K-swh | `headroom_sweep.py screen --stage hard`, `rollout --stage hard --require-separation`, `select --stage hard` |
+| K-ppo1 | `python crates/waremax-gym/python/train_ppo_v1.py --scenarios MixedFleetTight MixedFleetTightPeak --timesteps 50000 --train-seeds 0 1 2 --jobs 6`, then `--summarize` |
+| K-ppo0 | `python crates/waremax-gym/python/experiments.py --train-seeds 3 --eval-seeds 8 --timesteps 40000`; the exact invocation of the 8-seed Congested extension (`2bb9600`) was not recorded |
+| K-lc | `python crates/waremax-gym/python/learning_curves.py` (arguments as in its docstring; the run's exact arguments were not recorded) |
+| K-llm | the `llama-server` and `waremax_llm_baseline.py run` / `summarize` commands in [`docs/llm-agents.md`](docs/llm-agents.md#protocol) |
+| K-pre | the loop in [`reproduction_2026-12-17.md`](crates/waremax-gym/python/results/reproduction_2026-12-17.md#llm-baseline-longer-random-prefixes-on-mixedfleettight) |
+| K-res | `python crates/waremax-gym/python/research_baselines.py --episodes 30 --jobs 8` (summary rewritten with `--summarize-only`) |
+| K-T | `python -m pytest -q crates/waremax-gym/python/tests/test_claims.py` (the named test) |
+| K-qs | `python examples/python/quickstart.py` (CI step "README quickstart and smoke test"; `test_readme.py` checks the README copy) |
+
+**Commits** (the code that produced the file, then the commit that added it)
+
+| code | commits |
+|---|---|
+| G-v0 | code `cd5dec3`, results `275e078` |
+| G-v1 | code `923a17e`, results `eb61d09` |
+| G-v1h | code `c92cbe7`, results `6c651e4` |
+| G-sw | rows `f89c1be`; report regenerated at `923a17e` |
+| G-swh | candidates and rule fixed at `397a11e`, skip added at `fd282fe`, rows and report `e3415e4` |
+| G-ppo1 | `0de6775` |
+| G-ppo0 | `e9aae1e`, `7133411`, `2bb9600` (2026-05-26/27) |
+| G-llm | harness `aa3b127`, results `605228d` |
+| G-X | re-run at `f2877f5`, committed in `3ec4746` |
+| G-res | see the Research-v0 section below |
+
+**Hardware.** Where a run did not record it, the row says so.
+
+| code | hardware |
+|---|---|
+| H-v0 | Linux x86_64, Python 3.12.14 (file header). CPU model and core count **not recorded**; the docs say the machine was shared and heavily loaded. Re-run on H-X with byte-identical output. |
+| H-v1 | Linux x86_64, Python 3.12.14 (file header); "24 cores, load average 40–70" (stated in the docs at the time). CPU model **not recorded**. Non-rollout rows re-run on H-X with identical output. |
+| H-sw | **Not recorded** beyond the docs' "24-core machine shared with other jobs at load average 40–70; some phases under `nice`". |
+| H-ppo1 | **Not recorded** (CPU-only torch, one thread per run per the script; torch and sb3 versions not recorded). |
+| H-ppo0 | **Not recorded** (May 2026; no machine, library versions or GPU/CPU noted). |
+| H-llm | Intel Core i9-12950HX, 24 threads, load average 50–90, no GPU; llama.cpp `llama-server` b13171, CPU build, 8 threads (docs/llm-agents.md). Python version not recorded. Model: `Qwen/Qwen2.5-3B-Instruct-GGUF` at revision `7dabda4d13d513e3e842b20f0d435c732f172cbe`, `qwen2.5-3b-instruct-q4_k_m.gguf`, sha256 `626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d` (the run recorded `626b4a66…5c62d`; the full value is the file's LFS sha256 on Hugging Face). |
+| H-X | Intel Core i9-12950HX (24 threads), 62 GB, Linux 7.0 x86_64, Python 3.13.15, numpy 2.5.5, gymnasium 1.4.0, Rust 1.100.1; load average about 30. |
+| H-CI | GitHub Actions `ubuntu-latest` (CI). |
+| H-res | Intel Core i9-12950HX (24 threads), Linux x86_64, Python 3.13.15, 8 worker processes, load average 40–50. |
+
+## README
+
+| # | claim | evidence | command | commit | hardware |
+|---|---|---|---|---|---|
+| A1 | "Results at a glance" table: masked-random, `auction`, causal and oracle rollout on the four v1 scenarios (e.g. MixedFleetTight 42.2 ± 3.7 / 75.5 ± 3.7 / 84.8 ± 2.4 / 93.5 ± 1.5) | E-v1, E-v1h: "Headroom" tables | K-v1, K-v1h | G-v1, G-v1h | H-v1 |
+| A2 | Same table, PPO column: 59.5 ± 3.9 (MixedFleetTight), 34.7 ± 7.0 (MixedFleetTightPeak) | E-ppo1 | K-ppo1 | G-ppo1 | H-ppo1 |
+| A3 | Headline (README top): causal rollout 84.8 ± 2.4% vs `auction` 75.5 ± 3.7% vs masked-random 42.2 ± 3.7% on MixedFleetTight-v1, paired gap +9.3 ± 2.7 points | E-v1: "Headroom" | K-v1 | G-v1 | H-v1 |
+| A4 | `auction` 9.8–33.3 points above masked-random (18.3 on the hard scenario); `least_busy` 16–38 below; `round_robin` level | E-v1, E-v1h: per-scenario tables, "Δ service level vs random" | K-v1, K-v1h | G-v1, G-v1h | H-v1 |
+| A5 | Causal rollout beats `auction` by 4.3 and 9.3 points; +4.0 ± 6.1 on MixedFleetTightPeak; oracle 7.6–35.9 | E-v1: "Headroom" | K-v1 | G-v1 | H-v1 |
+| A6 | Rollout costs about 0.1–0.8 s per decision (97–813 ms per rolled-out decision) | E-v1, E-v1h: "Cost of the rollout policies" | K-v1, K-v1h | G-v1, G-v1h | H-v1 (timings are upper bounds) |
+| A7 | Hard scenario: causal rollout beats `auction` by 7.9 ± 2.3 points; masked-random near the 10% floor (10.5%) | E-v1h | K-v1h | G-v1h | H-v1 |
+| A8 | PPO (50k steps, 3 training seeds) beats masked-random by 16–17 points and is 15–16 points below `auction` | E-ppo1: "PPO, mean of training seeds" rows | K-ppo1 | G-ppo1 | H-ppo1 |
+| A9 | v0 table (service level for 4 policies × 4 scenarios) | E-v0 | K-v0 | G-v0; X: G-X | H-v0; H-X |
+| A10 | v0 paired differences random − round-robin within ±0.5 points, none significant | E-v0 CSV | K-T `test_v0_masked_random_minus_round_robin` | G-v0 | H-v0; H-CI |
+| A11 | Quickstart output: 66 decisions over 900 s, return 12.81; masked-random and round_robin on-time 100.0%, 13 orders | [`examples/python/quickstart.py`](examples/python/quickstart.py) output | K-qs | every CI run | H-CI |
+| A12 | LLM floor: 99.2% valid tool calls; fastest robot in 20.5% of multi-candidate assignments (random 6%, nearest 100%); end-of-shift score not distinguishable from a random prefix | E-llm | K-llm; K-T `test_llm_floor_numbers` | G-llm | H-llm |
+| A13 | v0 PPO (Research section): candidate policy with `routed`/`attribution` 96–97% on-time; best heuristics 98%; masked-random 97.4% on the same seeds; MLP or dense/sparse 82–88%; least-busy 81.5% | E-ppo0 (`tables.md`, StandardTight); masked-random from E-v0 | K-ppo0; K-T `test_v0_masked_random_on_the_ppo_eval_seeds` | G-ppo0; G-v0 | H-ppo0; H-v0 |
+| A14 | Controllability: 56.0% vs 51.6% on-time over 8 training seeds each; Welch's t = 1.45, p ≈ 0.17 | E-ppo0 `runs.csv` (Congested) | K-ppo0; K-T `test_v0_ppo_controllability_welch` | G-ppo0 | H-ppo0 |
+| A16 | The v1 rollout rows took 12.5 hours of single-process wall time ("What doesn't work yet") | E-v1, E-v1h CSVs `wall_s` | K-T `test_v1_episode_cost_and_size` | G-v1, G-v1h | H-v1 |
+| A17 | v0 and v1 non-rollout baseline rows re-run from a fresh clone and match ("What doesn't work yet") | [`reproduction_2026-12-17.md`](crates/waremax-gym/python/results/reproduction_2026-12-17.md) | K-v0; the v1 command in that file | G-X | H-X |
+| A15 | Research-v0 numbers (rewards, overclaim rates, +1.884 ± 0.475, 26 of 30, 11–17 CPU s per episode) | see R1–R16 | | | |
+
+## docs/baselines.md
+
+| # | claim | evidence | command | commit | hardware |
+|---|---|---|---|---|---|
+| B1 | v1 summary table and its bullets (p < 0.001 in every scenario, 9.8–33.3, 16–38, 7.6–35.9, 4.3/9.3, +4.0 ± 6.1, 18.3, 7.9 ± 2.3, 10.5%) | E-v1, E-v1h | K-v1, K-v1h | G-v1, G-v1h | H-v1 |
+| B2 | v1 per-scenario tables (service level, on-time, p95 lateness, throughput, Δ vs random, p, W/T/L for 8 policies × 4 scenarios) | E-v1, E-v1h: per-scenario sections | K-v1, K-v1h | G-v1, G-v1h; non-rollout rows also G-X | H-v1; H-X |
+| B3 | MixedFleetTight30s heuristic and random throughput equal MixedFleetTight's (same trajectories) | E-v1, E-v1h CSVs | K-T `test_v1_hard_shares_tight_trajectories` | G-v1, G-v1h | H-v1; H-CI |
+| B4 | Rollout cost table (decisions, rolled-out decisions, wall s, ms per decision) | E-v1, E-v1h: "Cost" | K-v1, K-v1h | G-v1, G-v1h | H-v1 (upper bounds) |
+| B5 | An `auction` episode takes 4–11 s on average | E-v1 CSV `wall_s` | K-T `test_v1_episode_cost_and_size` | G-v1 | H-v1 |
+| B6 | PPO on v1 table and bullets (5 of 6 runs beat random; −2.1 ± 5.9; all six below `auction`, p ≤ 0.009; closest −3.9 ± 2.8) | E-ppo1 | K-ppo1 | G-ppo1 | H-ppo1 |
+| B7 | v0 summary table and per-scenario tables (on-time, service level, p95, throughput, return for 6 policies × 4 scenarios) | E-v0 | K-v0 | G-v0; G-X (byte-identical re-run) | H-v0; H-X |
+| B8 | v0 bullets: random − round-robin +0.5 ± 1.0, +0.3 ± 1.4, +0.1 ± 0.2, −0.1 ± 4.8; 25 of 30 StandardTight seeds equal in completed, late and overdue orders; nearest-robot −3.0 ± 1.4 on PeakTight | E-v0 CSV | K-T `test_v0_masked_random_minus_round_robin`, `test_v0_details` | G-v0 | H-v0; H-CI |
+| B9 | v0 bullets: least-busy −2.8 to −20.8 points vs round-robin; Congested 33–54%, others 86–100% | E-v0 summary table | K-v0 | G-v0 | H-v0 |
+| B10 | Reproduction-check table (16 heuristic cells, committed vs re-run on-time %) | E-ppo0 `runs.csv` vs re-run | K-v0 (`--check-committed`) | G-X | H-X |
+| B11 | Masked-random / round-robin / best PPO on seeds 1000–1007 (e.g. 97.4 ± 3.6, 67.7 ± 23.6; best PPO 96.9 ± 4.2, 58.5 ± 11.4) | E-v0 CSV; E-ppo0 | K-T `test_v0_masked_random_on_the_ppo_eval_seeds`; K-ppo0 | G-v0; G-ppo0 | H-v0; H-ppo0 |
+| B12 | Committed v0 PPO tables (SLA on-time, p95, throughput for every configuration) | E-ppo0 `tables.md` | K-ppo0 | G-ppo0 | H-ppo0 |
+| B13 | "What the v0 results support": 82–88% vs 97.4%; 56.0% vs 51.6%, Welch's t = 1.45, p ≈ 0.17 | as A13, A14 | | | |
+| B14 | Known issues: Congested round-robin on-time 72.7% vs service level 54.3% | E-v0 (Congested) | K-v0 | G-v0 | H-v0 |
+
+## docs/headroom.md
+
+| # | claim | evidence | command | commit | hardware |
+|---|---|---|---|---|---|
+| C1 | v0 is saturated: 98–100% service level on three scenarios; at most 1.2 points from the oracle rollout there | E-sw: "Reference" rows (selection seeds) | K-sw | G-sw | H-sw |
+| C2 | v0 episodes: about 16 orders and 61–70 decisions (StandardModerate/StandardTight, round-robin and masked-random); Congested 3,400–3,600 decisions, about 100 (3%) with a choice under rollout; service level about 54% | E-v0 CSV; E-sw CSV (`v0-Congested`) | K-T `test_v0_details`, `test_v0_rollout_choice_on_congested` | G-v0; G-sw | H-v0; H-sw; H-CI |
+| C3 | "Rollout on v0" table (4 scenarios, selection seeds, n = 10) | E-sw: "Reference" | K-sw | G-sw | H-sw |
+| C4 | Sweep: 32 stage-1 candidates, 4 passed criterion 1; 22 abandoned high-load episodes with 3,000–43,000 decisions; 8 more, 40 in all; 9 passed criterion 1 (8 mixed-speed, all but one 40-robot); oracle beat the best heuristic on 28 of 30, causal on 10; two met all four criteria | E-sw (report verdicts and CSV) | K-sw; K-T `test_sweep_abandoned_overloaded_screen` | G-sw | H-sw |
+| C5 | Selected-candidate table (selection seeds: e.g. MixedFleetTight 48.3 ± 6.9 / 82.9 ± 4.3 / 87.6 ± 3.7 / 95.0 ± 1.8) | E-sw | K-sw | G-sw | H-sw |
+| C6 | v1 results table and bullets (28–30 of 30 seeds; 7.6, 18.0, 35.9; 91%, 76%, 50%) | E-v1 | K-v1 | G-v1 | H-v1 |
+| C7 | Stage 3: one of 8 candidates qualified; candidate table (e.g. `big-mix-due0.5-r9` 12.4 ± 3.1 / 31.8 ± 4.0 / 37.8 ± 4.6 / 48.5 ± 4.0); 7,131 decisions; random 12.4% on selection seeds | E-swh | K-swh | G-swh | H-sw |
+| C8 | Stage 3 on benchmark seeds: 10.5 / 28.8 / 36.7 / 45.9, +7.9 ± 2.3, 27 of 30 seeds, nearest 4.4 ± 2.0 below `auction`, least-busy 0.7% | E-v1h | K-v1h | G-v1h | H-v1 |
+| C9 | Cost table; 7–10 decisions/s (oracle), 1–3 (causal); 4–11 s per `auction` episode on average; slowest causal MixedFleetTightPeak episode 4,172 s | E-v1 ("Cost"; CSV `wall_s`) | K-v1; K-T `test_v1_episode_cost_and_size` | G-v1 | H-v1 (upper bounds) |
+| C10 | PPO on v1 table; 50,000 steps ≈ 50 MixedFleetTight episodes; about 9,000 decisions per near-random MixedFleetTightPeak episode | E-ppo1; E-v1 CSV `decisions` | K-ppo1; K-T `test_v1_episode_cost_and_size` | G-ppo1; G-v1 | H-ppo1; H-v1 |
+| C11 | `auction` busy penalty first 60 s, then 10 s after the first screen; the 60 s rows were discarded | **No receipt**: the discarded rows were not committed; only the 10 s rows are in E-sw | — | G-sw | H-sw |
+
+## docs/environment.md
+
+| # | claim | evidence | command | commit | hardware |
+|---|---|---|---|---|---|
+| D1 | On v1 the best heuristic is 10–33 points above masked-random, at 91%, 76%, 50% and 29% | E-v1, E-v1h | K-v1, K-v1h | G-v1, G-v1h | H-v1 |
+| D2 | v0 episodes have about 60 to 5,000 decisions on average | E-v0 CSV `decisions` | K-T `test_v0_details` (61 and 70 on the Standard scenarios; per-policy means up to 4,968 on Congested) | G-v0 | H-v0 |
+
+`γ = 0.99` "looks roughly 100 decisions ahead" is the identity 1 / (1 − γ), not a measurement.
+
+## docs/llm-agents.md
+
+| # | claim | evidence | command | commit | hardware |
+|---|---|---|---|---|---|
+| L1 | Both results tables (service level, Δ vs random prefix, Δ vs `auction`, valid calls, fastest, for 5 agents × 2 scenarios) | E-llm `llm_v1.md` | K-llm | G-llm | H-llm |
+| L2 | 240 tool calls, 238 valid (one turn without a call, one rejected); every episode hit the 10-decision cap; no deferrals; fastest robot 41 of 200 (20.5%); 22% of other candidates faster (random 43%, nearest 0%); robot 26 four times in a row on Tight seed 1000 | E-llm CSV, JSONL | K-T `test_llm_floor_numbers` | G-llm | H-llm; H-CI |
+| L3 | Tight seed 1000: 5,544 decisions, 24.8% (random prefix 76.0%, `auction` 71.0%); without it Δ vs random prefix −0.7 ± 3.6 (n = 9) | E-llm CSV | K-T `test_llm_floor_numbers` | G-llm | H-llm |
+| L4 | Random prefix with 30 decisions +4.7 ± 6.9, with 100 decisions −5.0 ± 8.7 against `auction` throughout | E-pre | K-pre; K-T `test_llm_longer_random_prefix` | G-X (the original run was not saved; this re-run reproduces it) | H-X |
+| L5 | 508,575 prompt and 5,155 completion tokens; 23.5 minutes per episode on average; 17–34 minutes per episode | E-llm CSV | K-T `test_llm_floor_numbers` | G-llm | H-llm |
+| L6 | Shifts of about 600–1,400 decisions on these scenarios (one outlier at 5,544) | E-llm CSV `total_decisions` | K-llm | G-llm | H-llm |
+| L7 | About 8–11 tokens/s prompt processing, 1.5–2 tokens/s generation, about two minutes per turn | **No committed receipt**: read from the `llama-server` log, which was not saved | — | G-llm | H-llm |
+| L8 | Example briefing (StandardTight, seed 17: "Time 0s of 900s", "due in +120s", 6 tasks waiting) | output of `WarehouseOperator("StandardTight", seed=17).reset()` | that call | re-checked at `6cc0cfa` | H-X (deterministic) |
+
+## docs/research-env.md (Research-v0)
+
+The codes in this section are those of the original Research-v0 ledger.
 
 - **Evidence E1:** [`research_v0.csv`](crates/waremax-gym/python/results/research_v0.csv)
   (one row per agent and episode) and its summary
   [`research_v0.md`](crates/waremax-gym/python/results/research_v0.md).
-- **Command K2:** the per-episode timing snippet recorded in
+- **Command K1:** K-res. **K2:** the per-episode timing snippet in
   [`research_v0_timing.md`](crates/waremax-gym/python/results/research_v0_timing.md)
-  (one process per episode, `time.process_time()`).
-- **Command K3:** `python -m pytest -q crates/waremax-gym/python/tests/test_research.py`.
-- **Command K1:** `PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/research_baselines.py --episodes 30 --jobs 8`
-  (the summary was then rewritten from the CSV with `--summarize-only`).
+  (one process per episode, `time.process_time()`). **K3:**
+  `python -m pytest -q crates/waremax-gym/python/tests/test_research.py`.
 - **Commit G1:** rows produced by the code at `4dccdf8`; CSV committed in
   `db72625`; summary rewritten at `87a4616` (committed in `cc69ce1`). The
   research code is identical across these commits.
-- **Hardware H1:** Intel Core i9-12950HX (24 threads), Linux x86_64, Python
-  3.13.15, 8 worker processes, shared machine (load average 40–50 from other
-  jobs). The rewards do not depend on hardware load or `--jobs`.
-- **Hardware H2:** GitHub Actions `ubuntu-latest` (CI) and H1.
+- **Hardware H1:** H-res. The rewards do not depend on hardware load or `--jobs`.
+  **H2:** H-CI and H1.
 
 | # | claim | where stated | evidence | command | commit | hardware |
 |---|---|---|---|---|---|---|
@@ -48,10 +204,19 @@ the table:
 | R15 | The whole baseline run: 2,666 CPU seconds, 10 minutes wall with 8 workers | research-env.md | `research_v0_timing.md` (`/usr/bin/time -v`) | K1 | G1 | H1 |
 | R16 | Candidate queue length is 0 at every decision of the research scenarios | research-env.md | `test_candidate_queue_length_is_always_zero` in `test_research.py` | K3 | `87a4616` | H2 |
 
-Design constants (budget 40, 30 sealed seeds, seed ranges 2000–2999 and
-7000–7999, bonus +1, penalty −2, effect scale 10 points, the ten questions,
-the 23-policy reference grid) are definitions, not measurements; they are
-in [`research.py`](crates/waremax-gym/python/waremax_gym/research.py) and
-[`research_baselines.py`](crates/waremax-gym/python/research_baselines.py),
-and [`test_research.py`](crates/waremax-gym/python/tests/test_research.py)
-checks the reward table and the seed split.
+## CHANGELOG.md
+
+| # | claim | evidence | command | commit | hardware |
+|---|---|---|---|---|---|
+| N1 | MixedFleetTight30s-v1 on 30 benchmark seeds: masked-random 10.5%, `auction` 28.8%, causal 36.7%, oracle 45.9% | E-v1h | K-v1h | G-v1h | H-v1 |
+
+## Results without a receipt
+
+- The 60 s `auction` busy-penalty screen (C11): discarded, not committed.
+- `llama-server` token rates (L7): read from a log that was not saved.
+- The v0 PPO models and the v1 PPO models were not saved, so their rows
+  (A2, A8, A13, A14, B6, B11–B13, C10) cannot be re-evaluated, only re-trained;
+  library versions and hardware for those runs were not recorded.
+- The rollout rows of the v1 baselines (A1, A3, A5–A7 and the rollout columns
+  of B1–B4, C6, C8, C9) were not re-run on recorded hardware; they cost 12.5
+  hours of single-process wall time.

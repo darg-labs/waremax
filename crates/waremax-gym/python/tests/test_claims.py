@@ -143,6 +143,10 @@ def test_v1_episode_cost_and_size():
     assert 750 <= mean("decisions", scenario="MixedFleetTight", policy="random_masked") <= 1150
     assert 750 <= mean("decisions", scenario="MixedFleetTight", policy="auction") <= 1150
     assert 8500 <= mean("decisions", scenario="MixedFleetTightPeak", policy="random_masked") <= 9500
+    # The rollout rows of both v1 CSVs took 12.5 hours of single-process wall time.
+    rollout_s = sum(float(r["wall_s"]) for name in ("baselines_v1.csv", "baselines_v1_hard.csv")
+                    for r in rows(name) if r["policy"].startswith("rollout:"))
+    assert round(rollout_s / 3600, 1) == 12.5
 
 
 def test_v1_hard_shares_tight_trajectories():

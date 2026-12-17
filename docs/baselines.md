@@ -161,7 +161,7 @@ average 40–70), so read the times as upper bounds.
 | Waremax/MixedFleetTight30s-v1 | oracle `rollout:auction:0:300:8` | 923 | 913 | 57.1 | 63 |
 | Waremax/MixedFleetTight30s-v1 | causal `rollout:auction:4:300:8` | 508 | 452 | 66.9 | 148 |
 
-For comparison, an `auction` episode takes 3–11 s
+For comparison, an `auction` episode takes 4–11 s on average
 ([`baselines_v1.csv`](../crates/waremax-gym/python/results/baselines_v1.csv),
 `wall_s`). Rollout is an offline reference, not a practical dispatcher.
 
@@ -227,8 +227,9 @@ Service level (%), mean ± 95% CI over 30 seeds (1000–1029):
   random valid robot is statistically indistinguishable from round-robin, the best
   heuristic, in every scenario. The paired service-level differences
   (masked-random − round-robin, same seeds, 95% CI) are
-  +0.5 ± 1.1, +0.3 ± 1.4, +0.1 ± 0.2 and −0.1 ± 4.8 points. On StandardTight,
-  masked-random gives exactly the round-robin outcome on 25 of 30 seeds.
+  +0.5 ± 1.0, +0.3 ± 1.4, +0.1 ± 0.2 and −0.1 ± 4.8 points. On StandardTight,
+  masked-random has the same numbers of completed, late and overdue orders as
+  round-robin on 25 of 30 seeds.
 - **Least-busy is clearly worse everywhere** (−2.8 to −20.8 points vs
   round-robin), and nearest-robot is worse in PeakTight (−3.0 ± 1.4).
 - **Only Congested leaves much headroom.** Its service level is 33–54%

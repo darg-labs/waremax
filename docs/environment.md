@@ -291,8 +291,8 @@ Consequences:
 
 - A per-step discount `γ` (as used by PPO and DQN by default) discounts by number
   of *decisions*, not by elapsed time. Busy periods produce more decisions, so
-  they are discounted more steeply in wall-clock terms. With episodes of a few
-  hundred decisions (see the `decisions` column in
+  they are discounted more steeply in wall-clock terms. With v0 episodes of about
+  60 to 5,000 decisions on average, depending on scenario and policy (see the `decisions` column in
   [`results/baselines_v0.csv`](../crates/waremax-gym/python/results/baselines_v0.csv)),
   `γ = 0.99` looks roughly 100 decisions ahead.
 - For SMDP-correct discounting, discount each transition by `γ^(Δt_k/τ)` for a

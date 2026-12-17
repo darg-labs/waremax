@@ -55,7 +55,7 @@ the file is named next to each claim.
 On the four `-v0` benchmark scenarios, a policy that picks a uniformly random
 valid robot is statistically indistinguishable from the best built-in
 heuristic (round-robin): the paired service-level differences over 30 seeds
-are +0.5 ± 1.1, +0.3 ± 1.4, +0.1 ± 0.2 and −0.1 ± 4.8 points
+are +0.5 ± 1.0, +0.3 ± 1.4, +0.1 ± 0.2 and −0.1 ± 4.8 points
 ([`baselines.md`](baselines.md#v0-baselines), `baselines_v0.csv`). The committed
 PPO agents land at the same level. Three things explain this, and they are
 properties of the scenarios, not of the learners:
@@ -397,8 +397,8 @@ A rolled-out decision copies the simulator up to 9 times (8 candidates plus
 the base heuristic's own choice) per sampled future and simulates 300 s ahead
 in each copy; the copy itself is cheap, the simulation dominates. That is
 about 7–10 decisions per second for the oracle and 1–3 for the causal rollout
-(4 futures), against 3–11 s for a whole `auction` episode. The causal rollout's slowest MixedFleetTightPeak episode took
-4,173 s: when the policy lets the backlog grow, every dispatch round offers
+(4 futures), against 4–11 s on average for a whole `auction` episode. The causal rollout's slowest MixedFleetTightPeak episode took
+4,172 s: when the policy lets the backlog grow, every dispatch round offers
 many pending tasks and each offer is rolled out. Rollout is a reference for
 offline evaluation, not a deployable dispatcher at this cost.
 

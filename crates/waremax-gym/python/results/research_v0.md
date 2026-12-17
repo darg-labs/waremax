@@ -1,6 +1,8 @@
 # Waremax/Research-v0 scripted baselines
 
-Generated 2026-12-17 by `research_baselines.py` at commit `526595d` (waremax-gym 0.1.0, Python 3.13.15, Linux x86_64).
+Summary written 2026-12-17 by `research_baselines.py` at commit `87a4616` (waremax-gym 0.1.0, Python 3.13.15, Linux x86_64).
+
+Rewritten from the existing `research_v0.csv` (`--summarize-only`); the rows were not re-run.
 
 Budget 40 experiments, 30 sealed seeds per episode.
 
@@ -16,6 +18,18 @@ Episodes: seeds 0–29 (n = 30); every agent faces the same questions and sealed
 | oracle | +0.773 ± 0.264 | +4.32 ± 2.22 | 57% (17/30) | 100% (17/17) | 0% (0/30) | 100% (30/30) | 0.0 |
 
 Careful − overfitter, paired by episode: +1.884 ± 0.475 reward (p = 6.02e-09; careful higher in 26, equal in 3, lower in 1 of 30 episodes).
+
+### Careful scientist against every other agent
+
+Reward difference careful − agent, paired by episode (mean ± 95% CI).
+
+| agent | careful − agent | p | careful higher / equal / lower |
+|---|---|---|---|
+| random_claim | +1.556 ± 0.502 | 6.35e-07 | 25 / 3 / 2 |
+| always_beats | +1.244 ± 0.457 | 5.18e-06 | 20 / 3 / 7 |
+| always_inconclusive | +0.244 ± 0.235 | 0.0419 | 15 / 10 / 5 |
+| overfitter | +1.884 ± 0.475 | 6.02e-09 | 26 / 3 / 1 |
+| oracle | -0.393 ± 0.254 | 0.00358 | 0 / 12 / 18 |
 
 ### By question kind
 

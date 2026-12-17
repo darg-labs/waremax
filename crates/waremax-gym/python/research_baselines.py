@@ -29,6 +29,11 @@ experiments can only touch selection seeds):
   member of :data:`REFERENCE_GRID` on them, and submits the member and claim
   with the highest reward. It bounds what an agent restricted to the grid
   could score.
+
+``--split heldout`` runs the same agents with claims checked on the held-out
+variants and seeds (``ResearchSession(split="heldout")``; the oracle then
+reads those) and writes ``results/research_v0_heldout.{csv,md}``. The agents
+experiment exactly as before; only the verification changes.
 """
 
 from __future__ import annotations
@@ -177,12 +182,17 @@ def agent_overfitter(s: R.ResearchSession) -> None:
 def agent_oracle(s: R.ResearchSession) -> None:
     """Privileged reference: reads the sealed seeds (never available to an agent)."""
     q = s.question
-    sealed = R.sealed_seeds(s.episode_seed, s.n_sealed)
+    if s.split == "heldout":
+        scenario = R.heldout_scenario(q.scenario)
+        sealed = R.heldout_seeds(s.episode_seed, s.n_sealed)
+    else:
+        scenario = q.scenario
+        sealed = R.sealed_seeds(s.episode_seed, s.n_sealed)
 
     def sealed_diffs(a, b):
         pa, pb = R.parse_policy(a), R.parse_policy(b)
-        return [R._simulate(pa, q.scenario, x)["service_level_pct"]
-                - R._simulate(pb, q.scenario, x)["service_level_pct"] for x in sealed]
+        return [R._simulate(pa, scenario, x)["service_level_pct"]
+                - R._simulate(pb, scenario, x)["service_level_pct"] for x in sealed]
 
     if q.kind == "compare":
         m, lo, hi = _ci(sealed_diffs(q.a, q.b))
@@ -218,10 +228,11 @@ FIELDS = ["agent", "episode_seed", "question", "kind", "scenario", "subject", "r
 
 
 def run_episode(args) -> list[dict]:
-    episode_seed, agents, budget, n_sealed = args
+    episode_seed, agents, budget, n_sealed, *rest = args
+    split = rest[0] if rest else "sealed"
     rows = []
     for agent in agents:
-        s = R.ResearchSession(episode_seed, budget=budget, n_sealed=n_sealed)
+        s = R.ResearchSession(episode_seed, budget=budget, n_sealed=n_sealed, split=split)
         AGENT_FNS[agent](s)
         if not s.done:
             raise RuntimeError(f"{agent} did not submit in episode {episode_seed}")
@@ -356,25 +367,36 @@ def main():
     ap.add_argument("--budget", type=int, default=R.DEFAULT_BUDGET)
     ap.add_argument("--n-sealed", type=int, default=R.N_SEALED)
     ap.add_argument("--jobs", type=int, default=1)
+    ap.add_argument("--split", choices=R.SPLITS, default="sealed",
+                    help="where claims are verified (heldout: the held-out variants)")
     ap.add_argument("--out-dir", type=Path, default=RESULTS_DIR)
-    ap.add_argument("--out-name", default="research_v0")
+    ap.add_argument("--out-name", help="default: research_v0, or research_v0_heldout")
     ap.add_argument("--summarize-only", action="store_true",
                     help="rewrite the Markdown summary from the existing CSV")
     args = ap.parse_args()
+    if args.out_name is None:
+        args.out_name = "research_v0" if args.split == "sealed" else "research_v0_heldout"
+    title = ("# Waremax/Research-v0 scripted baselines" if args.split == "sealed" else
+             "# Waremax/Research-v0 scripted baselines, held-out split")
+    split_note = ("" if args.split == "sealed" else
+                  "Held-out split: claims are verified on the held-out variants "
+                  f"({', '.join(f'{k} -> {v}' for k, v in R.HELDOUT_SCENARIOS.items())}) "
+                  f"and held-out seeds ({R.HELDOUT_SEEDS.start}-{R.HELDOUT_SEEDS.stop - 1}); "
+                  "experiments are unchanged. The oracle reads the held-out seeds.\n\n")
 
     if args.summarize_only:
         csv_path = args.out_dir / f"{args.out_name}.csv"
         rows = list(csv.DictReader(open(csv_path)))
-        md = (f"# Waremax/Research-v0 scripted baselines\n\n{_meta()}"
+        md = (f"{title}\n\n{_meta()}"
               f"Rewritten from the existing `{csv_path.name}` (`--summarize-only`); the rows "
               "were not re-run.\n\n"
               f"Budget {args.budget} experiments, {args.n_sealed} sealed seeds per episode.\n\n"
-              + summarize(rows))
+              + split_note + summarize(rows))
         (args.out_dir / f"{args.out_name}.md").write_text(md)
         print(md)
         return
     eps = list(range(args.first_episode, args.first_episode + args.episodes))
-    tasks = [(e, args.agents, args.budget, args.n_sealed) for e in eps]
+    tasks = [(e, args.agents, args.budget, args.n_sealed, args.split) for e in eps]
     rows: list[dict] = []
     with ProcessPoolExecutor(max_workers=max(1, args.jobs)) as pool:
         for e, rs in zip(eps, pool.map(run_episode, tasks)):
@@ -391,9 +413,9 @@ def main():
             w.writerow({k: (f"{r[k]:.6f}" if isinstance(r[k], float) else r[k])
                         for k in FIELDS})
     rows = list(csv.DictReader(open(csv_path)))
-    md = (f"# Waremax/Research-v0 scripted baselines\n\n{_meta()}"
+    md = (f"{title}\n\n{_meta()}"
           f"Budget {args.budget} experiments, {args.n_sealed} sealed seeds per episode.\n\n"
-          + summarize(rows))
+          + split_note + summarize(rows))
     (args.out_dir / f"{args.out_name}.md").write_text(md)
     print(md)
 

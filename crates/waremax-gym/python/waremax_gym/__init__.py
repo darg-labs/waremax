@@ -36,7 +36,7 @@ from waremax_gym._native import (
 from waremax_gym.env import WaremaxAllocEnv, make_env
 from waremax_gym.operator import WarehouseOperator, replay
 from waremax_gym.research import ResearchSession
-from waremax_gym.research_env import RESEARCH_ENV_ID, ResearchEnv
+from waremax_gym.research_env import RESEARCH_ENV_ID, RESEARCH_HELDOUT_ENV_ID, ResearchEnv
 from waremax_gym.research_env import register as _register_research
 from waremax_gym.rollout import RolloutPolicy
 from waremax_gym.scenarios import (
@@ -68,6 +68,7 @@ __all__ = [
     "MAX_OPEN_ORDERS",
     "MAX_ROBOTS",
     "RESEARCH_ENV_ID",
+    "RESEARCH_HELDOUT_ENV_ID",
     "ROBOT_FEATS",
     "ResearchEnv",
     "ResearchSession",

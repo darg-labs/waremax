@@ -39,7 +39,7 @@ were re-run from a fresh clone on 2026-12-17 and match the committed CSVs
 | E-lc | `results/learning_curves.csv` and `learning_curves.pdf` |
 | E-llm | `results/llm_v1.md`, `llm_v1.csv` (one row per agent and episode), `llm_v1.jsonl` (the agent's decisions) |
 | E-pre | `results/llm_v1_prefix_check.csv` |
-| E-res | `results/research_v0.md`, `research_v0.csv`, `research_v0_timing.md` |
+| E-res | `results/research_v0.md`, `research_v0.csv`, `research_v0_timing.md`; held-out split `research_v0_heldout.{md,csv}` (E2 below) |
 
 **Commands** (from the repository root, after `pip install ./crates/waremax-gym`,
 with `PYTHONPATH=crates/waremax-gym/python`)
@@ -109,7 +109,7 @@ with `PYTHONPATH=crates/waremax-gym/python`)
 | A14 | Controllability: 56.0% vs 51.6% on-time over 8 training seeds each; Welch's t = 1.45, p ≈ 0.17 | E-ppo0 `runs.csv` (Congested) | K-ppo0; K-T `test_v0_ppo_controllability_welch` | G-ppo0 | H-ppo0 |
 | A16 | The v1 rollout rows took 12.5 hours of single-process wall time ("What doesn't work yet") | E-v1, E-v1h CSVs `wall_s` | K-T `test_v1_episode_cost_and_size` | G-v1, G-v1h | H-v1 |
 | A17 | v0 and v1 non-rollout baseline rows re-run from a fresh clone and match ("What doesn't work yet") | [`reproduction_2026-12-17.md`](crates/waremax-gym/python/results/reproduction_2026-12-17.md) | K-v0; the v1 command in that file | G-X | H-X |
-| A15 | Research-v0 numbers (rewards, overclaim rates, +1.884 ± 0.475, 26 of 30, 11–17 CPU s per episode) | see R1–R16 | | | |
+| A15 | Research-v0 numbers (rewards, overclaim rates, +1.884 ± 0.475, 26 of 30, 11–17 CPU s per episode) | see R1–R21 | | | |
 
 ## docs/baselines.md
 
@@ -204,6 +204,25 @@ The codes in this section are those of the original Research-v0 ledger.
 | R15 | The whole baseline run: 2,666 CPU seconds, 10 minutes wall with 8 workers | research-env.md | `research_v0_timing.md` (`/usr/bin/time -v`) | K1 | G1 | H1 |
 | R16 | Candidate queue length is 0 at every decision of the research scenarios | research-env.md | `test_candidate_queue_length_is_always_zero` in `test_research.py` | K3 | `87a4616` | H2 |
 
+**Held-out split.** **Evidence E2:** [`research_v0_heldout.csv`](crates/waremax-gym/python/results/research_v0_heldout.csv)
+and [`research_v0_heldout.md`](crates/waremax-gym/python/results/research_v0_heldout.md).
+**Command K4:** `python crates/waremax-gym/python/research_baselines.py --episodes 30 --jobs 6 --split heldout`
+(the summary header names the parent commit `b606db3`, because the rows were
+produced from the uncommitted working tree that became **G2**, the commit
+that adds E2). **Hardware H3:** Intel Core i9-12950HX (24 threads), Linux
+x86_64, Python 3.13.15, 6 worker processes, load average about 25 (a
+llama-server and another job running); 3,118 user CPU seconds, 11 min 39 s
+wall (`/usr/bin/time -v`, not committed). The rewards do not depend on load
+or `--jobs`.
+
+| # | claim | where stated | evidence | command | commit | hardware |
+|---|---|---|---|---|---|---|
+| R17 | Held-out split rewards: careful +0.252 ± 0.334, overfitter −1.422 ± 0.328, always-inconclusive +0.142 ± 0.109, always-beats −0.525 ± 0.542, random-claim −1.189 ± 0.378, oracle +0.778 ± 0.266; overclaim rates 7%, 80%, 0%, 43%, 53%, 0%; coverage 83%, 13%, –, 57%, 23%, 100% | README; research-env.md; CHANGELOG | E2: summary table | K4 | G2 | H3 |
+| R18 | Held-out: careful − overfitter +1.674 ± 0.484 (24/5/1); careful − always-inconclusive +0.110 ± 0.264 (p = 0.4); careful confirmed 47% (7/15), two overclaims | README; research-env.md | E2: summary | K4 | G2 | H3 |
+| R19 | Careful scientist sealed − held-out reward +0.128 ± 0.235 (p = 0.28; 9/16/5) | README; research-env.md | E1 and E2 CSVs | K-T `test_research_heldout_vs_sealed` | G1, G2 | H1, H3 |
+| R20 | `least_busy` − `round_robin` about −36 to −39 sealed and −31 to −36 held-out; the careful scientist's "worse by at least 34.36" claim (episode 9) refuted on the held-out split; questions 5 and 8 change sign in 5 of 6 episodes, within 1.1 points | research-env.md | E1 and E2 CSVs (`careful` rows) | K-T `test_research_heldout_vs_sealed` | G1, G2 | H1, H3 |
+| R21 | The held-out order rate was chosen from a 5-seed scan (design seeds 9000–9004) of 7–13 orders/min; 9 and more overload the larger layout | research-env.md | **No committed receipt**: the scan's output was not committed | — | G2 | H3 |
+
 ## CHANGELOG.md
 
 | # | claim | evidence | command | commit | hardware |
@@ -214,6 +233,7 @@ The codes in this section are those of the original Research-v0 ledger.
 
 - The 60 s `auction` busy-penalty screen (C11): discarded, not committed.
 - `llama-server` token rates (L7): read from a log that was not saved.
+- The design scan behind the held-out order rate (R21).
 - The v0 PPO models and the v1 PPO models were not saved, so their rows
   (A2, A8, A13, A14, B6, B11–B13, C10) cannot be re-evaluated, only re-trained;
   library versions and hardware for those runs were not recorded.

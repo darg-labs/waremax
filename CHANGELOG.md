@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Research-v0 held-out split (experimental): `ResearchSession(split="heldout")`,
+  `Waremax/ResearchHeldout-v0` and `research_baselines.py --split heldout`
+  verify claims on a held-out variant of each scenario (the `high_load`
+  layout at 8 orders/min) and on held-out seeds 8000–8999, which no
+  experiment can reach; `test_research.py` enforces it. Scripted baselines
+  on it: careful scientist +0.252 ± 0.334, overfitter −1.422 ± 0.328
+  (`results/research_v0_heldout.{csv,md}`). `Waremax/Research-v0` and its
+  numbers are unchanged.
 - `CLAIMS.md` now covers every number in the README, `docs/` and this
   changelog (v0/v1 baselines, headroom sweeps, PPO, the LLM floor,
   Research-v0), with evidence file, command, commit and hardware, and lists

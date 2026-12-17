@@ -49,6 +49,9 @@ from waremax_gym.research import (
 )
 
 RESEARCH_ENV_ID = "Waremax/Research-v0"
+#: The same environment with ``split="heldout"``: claims are checked on held-out
+#: variants of the scenarios (``docs/research-env.md``, "Held-out split").
+RESEARCH_HELDOUT_ENV_ID = "Waremax/ResearchHeldout-v0"
 #: Characters the text observation may contain.
 TEXT_CHARSET = string.printable
 TEXT_MAX_LENGTH = 6000
@@ -71,14 +74,18 @@ class ResearchEnv(gym.Env):
     Args:
         budget: experiments per episode.
         n_sealed: sealed seeds used to verify the claim.
+        split: ``"sealed"`` (default) or ``"heldout"`` (see
+            :class:`~waremax_gym.research.ResearchSession`).
     """
 
     metadata = {"render_modes": []}
 
-    def __init__(self, budget: int = DEFAULT_BUDGET, n_sealed: int = N_SEALED):
+    def __init__(self, budget: int = DEFAULT_BUDGET, n_sealed: int = N_SEALED,
+                 split: str = "sealed"):
         super().__init__()
         self.budget = int(budget)
         self.n_sealed = int(n_sealed)
+        self.split = split
         self.max_steps = self.budget + EXTRA_STEPS
         self.action_space = spaces.Dict({
             "op": spaces.Discrete(2),
@@ -132,7 +139,8 @@ class ResearchEnv(gym.Env):
         else:
             episode_seed = int(self._seed_rng.integers(0, 2**31 - 1))
         question = None if not options else options.get("question")
-        self.session = ResearchSession(episode_seed, budget=self.budget, n_sealed=self.n_sealed)
+        self.session = ResearchSession(episode_seed, budget=self.budget, n_sealed=self.n_sealed,
+                                       split=self.split)
         self.session.reset(question=question)
         self._kpis = np.zeros(4, dtype=np.float32)
         self._steps = 0
@@ -183,3 +191,7 @@ class ResearchEnv(gym.Env):
 def register() -> None:
     if RESEARCH_ENV_ID not in gym.registry:
         gym.register(id=RESEARCH_ENV_ID, entry_point="waremax_gym.research_env:ResearchEnv")
+    if RESEARCH_HELDOUT_ENV_ID not in gym.registry:
+        gym.register(id=RESEARCH_HELDOUT_ENV_ID,
+                     entry_point="waremax_gym.research_env:ResearchEnv",
+                     kwargs={"split": "heldout"})

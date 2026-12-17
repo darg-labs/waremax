@@ -148,6 +148,10 @@ class ChatClient:
             "max_tokens": self.max_tokens,
             "seed": self.seed,
         }
+        return self.post(body)
+
+    def post(self, body: dict) -> dict:
+        """POST a chat-completions request body, with retries; returns the JSON reply."""
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"

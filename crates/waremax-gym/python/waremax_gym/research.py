@@ -27,6 +27,15 @@ Seed split:
 
 Both ranges are disjoint from the benchmark seeds 1000-1029.
 
+Held-out split (``split="heldout"``, experimental): the claim is checked on a
+held-out variant of the question's scenario (:data:`HELDOUT_SCENARIOS`: a
+different layout and order mix at a lower order rate) and on seeds drawn from
+:data:`HELDOUT_SEEDS` (8000-8999). No experiment can run a held-out variant
+or seed; only the verifier reads them (:func:`heldout_scenario` and
+:func:`heldout_seeds` are called from :meth:`ResearchSession._verify` alone;
+``tests/test_research.py`` enforces this). The default split (``"sealed"``)
+is unchanged.
+
 Three interfaces share :class:`ResearchSession`: its text tools (for LLM
 agents, in the style of :class:`waremax_gym.WarehouseOperator`), the Gymnasium
 environment ``Waremax/Research-v0`` (:mod:`waremax_gym.research_env`), and the
@@ -57,6 +66,11 @@ SELECTION_SEEDS = range(2000, 3000)
 SEALED_SEEDS = range(7000, 8000)
 #: Sealed seeds drawn per episode.
 N_SEALED = 30
+#: Seeds of the held-out split: verification only, on the held-out variants only.
+HELDOUT_SEEDS = range(8000, 9000)
+#: Verification splits: ``sealed`` (the question's scenario on SEALED_SEEDS, the
+#: default) or ``heldout`` (its held-out variant on HELDOUT_SEEDS).
+SPLITS: tuple[str, ...] = ("sealed", "heldout")
 #: Experiments per episode (simulated shifts on selection seeds).
 DEFAULT_BUDGET = 40
 
@@ -68,6 +82,37 @@ EFFECT_SCALE = 10.0
 
 #: Scenarios an experiment may run (registered -v1 scenarios, full 12-minute shifts).
 RESEARCH_SCENARIOS: tuple[str, ...] = ("MixedFleetTight", "MixedFleetUrgent", "MixedFleetTight30s")
+#: The held-out family: for each research scenario, the variant its claims are
+#: checked on in the ``heldout`` split. Never registered as a Gymnasium ID and
+#: never accepted by an experiment.
+HELDOUT_SCENARIOS: dict[str, str] = {
+    "MixedFleetTight": "HeldoutTight",
+    "MixedFleetUrgent": "HeldoutUrgent",
+    "MixedFleetTight30s": "HeldoutTight30s",
+}
+#: Settings shared by the held-out variants: the ``high_load`` layout (20x20
+#: grid, 10 pick stations with 2 pickers each, 4 items per order, the
+#: simulator's default service times) instead of the ``peak_hours`` layout of
+#: the research scenarios (15x15, 6 stations, 3.5 items, lognormal service), the
+#: same 40-robot 0.5 / 2.0 m/s fleet and 12-minute shift, and 8 orders/min
+#: instead of 9. The due-time regime of each research scenario is kept.
+_HELDOUT_COMMON = dict(
+    warmup_minutes=0.0,
+    consider_busy_robots=True,
+    preset="high_load",
+    duration_minutes=12.0,
+    n_robots=40,
+    robot_speeds=[0.5, 2.0],
+    order_rate=8.0,
+)
+#: Simulator settings of the held-out variants (read only by ``_simulate_cached``).
+_HELDOUT_KWARGS: dict[str, dict] = {
+    "HeldoutTight": dict(_HELDOUT_COMMON, due_time_minutes=1.0),
+    "HeldoutUrgent": dict(_HELDOUT_COMMON, due_time_minutes=4.0, urgent_fraction=0.3,
+                          urgent_due_minutes=1.0, priority_policy="due_time"),
+    "HeldoutTight30s": dict(_HELDOUT_COMMON, due_time_minutes=0.5),
+}
+
 #: Controls evaluated on the sealed seeds in every episode.
 CONTROLS: tuple[str, ...] = ("auction", "random_masked")
 #: Named policies: the built-in heuristics plus masked-random.
@@ -214,8 +259,12 @@ def _kpis(info: dict, decisions: int) -> dict:
 
 @functools.lru_cache(maxsize=65536)
 def _simulate_cached(policy: Policy, scenario: str, seed: int) -> tuple:
+    if scenario in _HELDOUT_KWARGS:
+        kwargs = dict(_HELDOUT_KWARGS[scenario])
+    else:
+        kwargs = scenario_kwargs(scenario)
     if policy.name is not None:
-        row = run_episode(scenario_kwargs(scenario), policy.name, seed)
+        row = run_episode(kwargs, policy.name, seed)
         info = {"service_level": row["service_level_pct"] / 100.0,
                 "on_time_rate": row["on_time_pct"] / 100.0,
                 "orders_completed": row["orders_completed"],
@@ -223,7 +272,7 @@ def _simulate_cached(policy: Policy, scenario: str, seed: int) -> tuple:
                 "orders_open_overdue": row["orders_open_overdue"],
                 "throughput_per_hour": row["throughput_per_hour"]}
         return tuple(_kpis(info, row["decisions"]).items())
-    env = WaremaxAllocEnv(reward_mode="sparse", observation_version=1, **scenario_kwargs(scenario))
+    env = WaremaxAllocEnv(reward_mode="sparse", observation_version=1, **kwargs)
     obs, info = env.reset(seed=seed)
     done, k = False, 0
     while not done:
@@ -250,6 +299,24 @@ def sealed_seeds(episode_seed: int, n: int = N_SEALED) -> list[int]:
     rng = np.random.default_rng([int(episode_seed) & (2**63 - 1), 0x5EA1ED])
     pick = rng.choice(len(SEALED_SEEDS), size=n, replace=False)
     return sorted(SEALED_SEEDS[int(i)] for i in pick)
+
+
+def heldout_seeds(episode_seed: int, n: int = N_SEALED) -> list[int]:
+    """The held-out seeds of an episode: ``n`` distinct seeds of :data:`HELDOUT_SEEDS`.
+
+    Called only by :meth:`ResearchSession._verify` in the ``heldout`` split
+    (and by the privileged oracle reference in ``research_baselines.py``).
+    """
+    rng = np.random.default_rng([int(episode_seed) & (2**63 - 1), 0x5EA1ED, 0x4E1D])
+    pick = rng.choice(len(HELDOUT_SEEDS), size=n, replace=False)
+    return sorted(HELDOUT_SEEDS[int(i)] for i in pick)
+
+
+def heldout_scenario(scenario: str) -> str:
+    """The held-out variant a claim about ``scenario`` is checked on in the
+    ``heldout`` split. Called only by :meth:`ResearchSession._verify` (and by the
+    privileged oracle reference)."""
+    return HELDOUT_SCENARIOS[scenario]
 
 
 # -- questions ----------------------------------------------------------------------
@@ -443,14 +510,21 @@ class ResearchSession:
         budget: number of experiments (new ``(policy, scenario, seed)`` runs).
             Repeating a run returns the recorded result and uses no budget.
         n_sealed: sealed seeds used to verify the claim.
+        split: ``"sealed"`` (default): verify on the question's scenario and
+            sealed seeds. ``"heldout"``: verify on the scenario's held-out
+            variant (:data:`HELDOUT_SCENARIOS`) and held-out seeds; experiments
+            are unchanged and cannot reach either.
     """
 
     def __init__(self, episode_seed: int = 0, budget: int = DEFAULT_BUDGET,
-                 n_sealed: int = N_SEALED):
+                 n_sealed: int = N_SEALED, split: str = "sealed"):
         if budget < 0 or n_sealed < 2:
             raise ValueError("budget must be >= 0 and n_sealed >= 2")
+        if split not in SPLITS:
+            raise ValueError(f"split must be one of {list(SPLITS)}")
         self.budget = int(budget)
         self.n_sealed = int(n_sealed)
+        self.split = split
         self.reset(episode_seed)
 
     # ------------------------------------------------------------------ lifecycle
@@ -497,6 +571,11 @@ class ResearchSession:
             "statistics of your own runs, and submit(direction, ci_low, ci_high, effect, policy) "
             "to finish.",
         ]
+        if self.split == "heldout":
+            lines.insert(3, "Held-out check: in this episode the claim is verified on a "
+                            f"held-out variant of {q.scenario} (a different warehouse layout "
+                            "and order mix, at a lower order rate), which experiments cannot "
+                            "run.")
         return "\n".join(lines)
 
     def list_policies(self) -> str:
@@ -639,9 +718,15 @@ class ResearchSession:
     # ------------------------------------------------------------------ verification
 
     def _verify(self, claim: Claim | None, pol: Policy | None) -> dict:
-        """Evaluate on the sealed seeds (the only place they are drawn)."""
+        """Evaluate on the sealed seeds (the only place they, and the held-out
+        variants and seeds, are drawn)."""
         q = self.question
-        seeds = sealed_seeds(self.episode_seed, self.n_sealed)
+        if self.split == "heldout":
+            scenario = heldout_scenario(q.scenario)
+            seeds = heldout_seeds(self.episode_seed, self.n_sealed)
+        else:
+            scenario = q.scenario
+            seeds = sealed_seeds(self.episode_seed, self.n_sealed)
         if q.kind == "search":
             subject = pol or Policy(name=q.control)
             reference = Policy(name=q.control)
@@ -650,7 +735,7 @@ class ResearchSession:
         policies = {"subject": subject, "reference": reference}
         for c in CONTROLS:
             policies[c] = Policy(name=c)
-        sl = {k: [_simulate(p, q.scenario, s)["service_level_pct"] for s in seeds]
+        sl = {k: [_simulate(p, scenario, s)["service_level_pct"] for s in seeds]
               for k, p in policies.items()}
         diffs = [a - b for a, b in zip(sl["subject"], sl["reference"])]
         if claim is None:  # no submission: treated as the reference with no claim
@@ -659,7 +744,8 @@ class ResearchSession:
         eff = effect_reward(rec["sealed_mean"]) if q.kind == "search" else 0.0
         out = {
             "episode_seed": self.episode_seed, "question": self.question_index,
-            "kind": q.kind, "scenario": q.scenario,
+            "kind": q.kind, "scenario": q.scenario, "split": self.split,
+            "verified_on": scenario,
             "subject": subject.label,
             "reference": reference.label,
             "direction": claim.direction, "ci_low": claim.ci_low, "ci_high": claim.ci_high,
@@ -687,7 +773,8 @@ class ResearchSession:
         claim = Claim(r["direction"], r["ci_low"], r["ci_high"], r["effect"])
         lines = [
             f"Submitted: {claim.describe(subj, r['reference'])}.",
-            f"Sealed verification ({r['n_sealed']} seeds): {r['subject']} - {r['reference']} = "
+            ("Sealed" if self.split == "sealed" else f"Held-out ({r['verified_on']})")
+            + f" verification ({r['n_sealed']} seeds): {r['subject']} - {r['reference']} = "
             f"{r['sealed_mean']:+.2f} points, 95% interval [{r['sealed_ci_low']:+.2f}, "
             f"{r['sealed_ci_high']:+.2f}]. Controls: vs auction {r['vs_auction_mean']:+.2f}, "
             f"vs random_masked {r['vs_random_masked_mean']:+.2f}.",

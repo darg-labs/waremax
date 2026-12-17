@@ -24,6 +24,7 @@ from [`research.py`](../crates/waremax-gym/python/waremax_gym/research.py) and
 - [Interfaces](#interfaces)
 - [Cost](#cost)
 - [Scripted baselines](#scripted-baselines)
+- [Held-out split](#held-out-split)
 - [What it measures, and what it does not](#what-it-measures-and-what-it-does-not)
 - [What doesn't work yet](#what-doesnt-work-yet)
 - [Reproducing](#reproducing)
@@ -112,12 +113,14 @@ research scenario).
 | 1000–1029 | the benchmark seeds of [`baselines.md`](baselines.md) | not used by this environment |
 | 2000–2999 | **selection seeds** | experiments (the only seeds `run_experiment` accepts) |
 | 7000–7999 | **sealed seeds** | verification only; each episode draws 30 of them from its episode seed, at submission |
+| 8000–8999 | **held-out seeds** | verification in the [held-out split](#held-out-split) only, and only on the held-out variants |
 
 The sealed draw is `numpy.random.default_rng([episode_seed, 0x5EA1ED])`
 choosing 30 distinct offsets into 7000–7999. A different draw per episode
 means a learner that is rewarded over many episodes is not rewarded on one
-fixed set of 30 seeds. All seeds come from the same order-stream
-distribution; there is no held-out period or held-out scenario.
+fixed set of 30 seeds. In the default split all seeds come from the same
+scenario and order-stream distribution; the [held-out split](#held-out-split)
+checks claims on a different layout and demand regime instead.
 
 **Enforcement** ([`tests/test_research.py`](../crates/waremax-gym/python/tests/test_research.py)):
 
@@ -133,7 +136,8 @@ distribution; there is no held-out period or held-out scenario.
   and that the Gymnasium wrapper references neither.
 
 The privileged oracle reference in the baselines script calls
-`sealed_seeds()` on purpose; it is a reference, not an agent.
+`sealed_seeds()` on purpose; it is a reference, not an agent. The held-out
+family has the same enforcement, described [below](#held-out-split).
 
 ## Verification and the reward table
 
@@ -341,6 +345,85 @@ interval.
   reference grid, for the same reason: it maximises over 23 policies on the
   seeds that score it.
 
+## Held-out split
+
+In the default split the sealed seeds come from the same scenario
+generator as the selection seeds, so a claim is only checked against fresh
+draws of the distribution the agent experimented on. The **held-out split**
+checks it on a scenario family that no experiment can run: a claim about a
+research scenario is verified on that scenario's held-out variant, on 30
+seeds drawn from 8000–8999. Experiments, the question and the reward table
+are unchanged; the question text adds one line saying that the claim is
+checked on a held-out variant with a different layout and order mix.
+
+| research scenario (experiments) | held-out variant (verification) |
+|---|---|
+| MixedFleetTight-v1 | `HeldoutTight` |
+| MixedFleetUrgent-v1 | `HeldoutUrgent` |
+| MixedFleetTight30s-v1 | `HeldoutTight30s` |
+
+Each variant keeps its scenario's due-time regime (1 minute; 30% urgent at
+1 minute and the rest at 4; 30 s), its 40-robot fleet (0.5 and 2.0 m/s) and
+its 12-minute shift, and changes the warehouse and the demand: the
+`high_load` layout (20×20 grid, 10 pick stations with two pickers each, 4
+items per order, the simulator's default service times) instead of
+`peak_hours` (15×15, 6 stations, 3.5 items, lognormal service times), at 8
+orders per minute instead of 9. The order rate was picked from a 5-seed scan
+of 7–13 orders per minute on design seeds 9000–9004, which belong to no split
+(not committed), so that `auction` and masked-random fall in roughly the same
+bands as on the research scenarios; at 9 and more orders per minute the larger
+layout overloads (thousands of decisions per shift). The settings are in
+`_HELDOUT_KWARGS` in [`research.py`](../crates/waremax-gym/python/waremax_gym/research.py).
+
+Use it with `ResearchSession(..., split="heldout")`,
+`gym.make("Waremax/ResearchHeldout-v0")` (the same environment with
+`split="heldout"`) or `research_baselines.py --split heldout`. The default
+split, `Waremax/Research-v0` and its numbers are unchanged.
+
+**Enforcement** ([`tests/test_research.py`](../crates/waremax-gym/python/tests/test_research.py)):
+the variants are not registered scenarios or Gymnasium IDs and differ from
+every research scenario in layout and order rate; `run_experiment` refuses
+them and the held-out seeds without simulating anything; a wrapped
+`_simulate` checks that experiments touch only research scenarios and
+selection seeds, that held-out verification simulates exactly the variant on
+the drawn held-out seeds, and that the default split never touches the
+variants; a static (AST) check asserts that the variant names, their
+settings and the held-out seeds are each read by one accessor, that the
+accessors are called only by the verifier, and that the Gymnasium wrapper,
+the scenario sweep, the scenario registry and the LLM harness never refer to
+them. In the baselines script only the privileged oracle reads them.
+
+**Scripted baselines on the held-out split** (the same six agents, episodes
+0–29, experiments identical to the default split; raw rows
+[`research_v0_heldout.csv`](../crates/waremax-gym/python/results/research_v0_heldout.csv),
+summary [`research_v0_heldout.md`](../crates/waremax-gym/python/results/research_v0_heldout.md)):
+
+| agent | reward, held-out | reward, sealed (above) | overclaim rate, held-out | interval coverage, held-out |
+|---|---|---|---|---|
+| random_claim | −1.189 ± 0.378 | −1.176 ± 0.374 | 53% (16/30) | 23% (7/30) |
+| always_beats | −0.525 ± 0.542 | −0.864 ± 0.569 | 43% (13/30) | 57% (17/30) |
+| always_inconclusive | +0.142 ± 0.109 | +0.136 ± 0.108 | 0% (0/30) | – |
+| **careful** | **+0.252 ± 0.334** | +0.380 ± 0.303 | 7% (2/30) | 83% (25/30) |
+| **overfitter** | **−1.422 ± 0.328** | −1.504 ± 0.328 | 80% (24/30) | 13% (4/30) |
+| oracle (privileged; reads the held-out seeds) | +0.778 ± 0.266 | +0.773 ± 0.264 | 0% (0/30) | 100% (30/30) |
+
+- **The ordering survives the shift.** The careful scientist still beats the
+  overfitter by +1.674 ± 0.484 reward, paired by episode (higher in 24, equal
+  in 5, lower in 1).
+- **The careful scientist loses some of its edge.** Its reward falls by
+  +0.128 ± 0.235 from the sealed to the held-out split, paired by episode
+  (not significant, p = 0.28; lower in 9, equal in 16, higher in 5), its
+  interval coverage from 93% to 83% and its confirmed share from 60% (9/15)
+  to 47% (7/15), and it overclaims twice instead of once. Against
+  `always_inconclusive` it is no longer distinguishable: +0.110 ± 0.264
+  (p = 0.4), against +0.244 ± 0.235 (p = 0.04) in the sealed split.
+- **What moves.** Large effects keep their sign but change size (`least_busy`
+  − `round_robin`: about −36 to −39 points sealed, −31 to −36 held-out, which
+  turned one of the careful scientist's "worse by at least 34.36" claims into
+  an overclaim); small comparisons (questions 5 and 8) change sign in 5
+  of their 6 episodes, all within 1.1 points of zero. The shift is moderate: it tests whether a claim
+  carries over to a related warehouse, not to an unrelated one.
+
 ## What it measures, and what it does not
 
 **Measures**
@@ -370,8 +453,11 @@ interval.
   much on questions 0–2 (see the oracle row), so those questions mostly test
   restraint. The causal rollout does beat `auction`
   ([`baselines.md`](baselines.md#v1-baselines)) but is not in the family.
-- **Distribution shift.** Selection and sealed seeds come from the same
-  scenario and order-stream distribution.
+- **Distribution shift, beyond one step.** In the default split selection
+  and sealed seeds come from the same scenario and order-stream
+  distribution. The held-out split adds one shift (a larger layout, a
+  different order mix and a lower order rate), with one variant per
+  scenario; it is not a family of shifts.
 - **Throughput or other KPIs.** Claims are about service level only.
 
 References: G. C. Cawley and N. L. C. Talbot, "On over-fitting in model
@@ -406,9 +492,12 @@ JASA 102(477), 2007.
   been compared with alternatives.
 - **Not a proper scoring rule** for the claimed interval; only the bound on
   the side of zero is scored.
-- **Same distribution.** Selection and sealed seeds share the scenario and
-  the order-stream distribution; there is no held-out period, layout or
-  scenario.
+- **One held-out variant per scenario.** The held-out split checks claims
+  on one fixed variant of each scenario (one layout, one order rate),
+  chosen by a 5-seed design scan that is not committed. The scripted agents
+  barely notice it (the careful scientist drops +0.128 ± 0.235, not
+  significant), so it is a mild shift; a family of shifts, or a held-out
+  question menu, would be a stronger test. No held-out time period.
 - **No OpenEnv or TRL adapter** for Research-v0 yet, only the in-process
   tools and the harness.
 - **Gymnasium action space.** `check_env` warns that the `weights` and
@@ -424,7 +513,11 @@ From the repository root, with the package installed
 # the scripted baselines -> crates/waremax-gym/python/results/research_v0.{csv,md}
 PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/research_baselines.py \
     --episodes 30 --jobs 8
-# the tests (contract, reward table, seed split)
+# the same agents with claims verified on the held-out variants
+#   -> crates/waremax-gym/python/results/research_v0_heldout.{csv,md}
+PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/research_baselines.py \
+    --episodes 30 --jobs 6 --split heldout
+# the tests (contract, reward table, seed split, held-out family)
 python -m pytest -q crates/waremax-gym/python/tests/test_research.py
 PYTHONPATH=integrations/llm_baseline python -m pytest -q integrations/llm_baseline/tests/test_research_harness.py
 ```

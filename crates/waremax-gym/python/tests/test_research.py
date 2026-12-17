@@ -6,6 +6,7 @@ import ast
 import inspect
 import json
 import math
+from pathlib import Path
 
 import gymnasium as gym
 import numpy as np
@@ -101,6 +102,117 @@ def test_only_the_verifier_draws_sealed_seeds():
     assert callers == {"_verify"}
     env_src = inspect.getsource(RE)
     assert "SEALED_SEEDS" not in env_src and "sealed_seeds" not in env_src
+
+
+# -- held-out split ------------------------------------------------------------------------
+
+
+def test_heldout_seeds_and_variants_are_separate():
+    sel, sealed, held = set(R.SELECTION_SEEDS), set(R.SEALED_SEEDS), set(R.HELDOUT_SEEDS)
+    assert not held & sel and not held & sealed and not held & set(range(1000, 1030))
+    s = R.heldout_seeds(5)
+    assert len(s) == len(set(s)) == R.N_SEALED and set(s) <= held
+    assert set(R.HELDOUT_SCENARIOS) == set(R.RESEARCH_SCENARIOS)
+    variants = set(R.HELDOUT_SCENARIOS.values())
+    assert variants == set(R._HELDOUT_KWARGS)
+    # Not a research scenario, not a registered scenario, not a Gymnasium ID.
+    assert not variants & set(R.RESEARCH_SCENARIOS)
+    assert not variants & set(waremax_gym.SCENARIOS) and not variants & set(waremax_gym.SCENARIOS_V1)
+    assert not any(v in eid for v in variants for eid in gym.registry)
+    # A different layout and demand regime from every scenario an experiment can run.
+    for kw in R._HELDOUT_KWARGS.values():
+        for name in R.RESEARCH_SCENARIOS:
+            base = waremax_gym.scenario_kwargs(name)
+            assert kw["preset"] != base["preset"] and kw["order_rate"] != base["order_rate"]
+
+
+def test_experiments_never_touch_the_heldout_family(audit):
+    s = R.ResearchSession(0, split="heldout", **SMALL)
+    assert "Held-out check" in s.get_question()
+    for scenario in (*R.HELDOUT_SCENARIOS.values(), "Waremax/HeldoutTight-v1"):
+        assert s.run_experiment("auction", scenario, 2000).startswith("Unknown scenario")
+    for seed in (R.HELDOUT_SEEDS.start, R.HELDOUT_SEEDS.stop - 1):
+        assert "Budget left" not in s.run_experiment("auction", "", seed)
+    assert audit["sim"] == [] and s.used == 0
+    for scenario in R.RESEARCH_SCENARIOS:
+        s.run_experiment("auction", scenario, 2000)
+    s.run_experiment("score(travel=1)", "", 2000)
+    s.run_experiment("score(travel=1)", "", 2001)
+    s.run_experiment("auction", "", 2001)
+    s.analyze("score(travel=1)", "auction")
+    assert all(sc in R.RESEARCH_SCENARIOS and seed in R.SELECTION_SEEDS
+               for _, sc, seed in audit["sim"])
+    before = len(audit["sim"])
+    s.submit("inconclusive", policy="score(travel=1)")
+    verified = audit["sim"][before:]
+    assert {sc for _, sc, _ in verified} == {R.HELDOUT_SCENARIOS[s.question.scenario]}
+    assert {seed for _, _, seed in verified} == set(R.heldout_seeds(0, SMALL["n_sealed"]))
+    assert audit["sealed_draws"] == 0
+    res = s.result()
+    assert res["split"] == "heldout" and res["verified_on"] == "HeldoutTight"
+    assert "Held-out (HeldoutTight) verification" in s._verdict_text()
+
+
+def test_default_split_never_touches_the_heldout_family(audit):
+    s = R.ResearchSession(0, **SMALL)
+    assert "Held-out" not in s.get_question()
+    s.submit("inconclusive", policy="score(travel=1)")
+    assert all(sc == "MixedFleetTight" and seed in R.SEALED_SEEDS for _, sc, seed in audit["sim"])
+    assert s.result()["split"] == "sealed" and s.result()["verified_on"] == "MixedFleetTight"
+
+
+def test_only_the_verifier_reads_the_heldout_family():
+    """Static check: the held-out variants, their settings and seeds are read by one
+    accessor each, the accessors are called only by ResearchSession._verify, and no
+    selection code (the Gymnasium wrapper, the scenario sweep, the LLM harness, or
+    any non-oracle scripted agent) refers to them."""
+    tree = ast.parse(inspect.getsource(R))
+    readers = {"HELDOUT_SCENARIOS": set(), "HELDOUT_SEEDS": set(), "_HELDOUT_KWARGS": set()}
+    callers = {"heldout_seeds": set(), "heldout_scenario": set()}
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for node in ast.walk(fn):
+            if isinstance(node, ast.Name) and node.id in readers:
+                readers[node.id].add(fn.name)
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id in callers):
+                callers[node.func.id].add(fn.name)
+    assert readers == {"HELDOUT_SCENARIOS": {"heldout_scenario"},
+                       "HELDOUT_SEEDS": {"heldout_seeds"},
+                       "_HELDOUT_KWARGS": {"_simulate_cached"}}
+    assert callers == {"heldout_seeds": {"_verify"}, "heldout_scenario": {"_verify"}}
+    tokens = ("HELDOUT_SCENARIOS", "HELDOUT_SEEDS", "_HELDOUT_KWARGS", "heldout_seeds",
+              "heldout_scenario", *R.HELDOUT_SCENARIOS.values())
+    env_src = inspect.getsource(RE)
+    assert not any(t in env_src for t in tokens)
+    py = Path(R.__file__).resolve().parents[1]
+    selection = [py / "headroom_sweep.py", py / "waremax_gym" / "scenarios.py"]
+    harness = py.parents[2] / "integrations" / "llm_baseline" / "waremax_llm_research.py"
+    if harness.exists():  # a source checkout
+        selection.append(harness)
+    for path in selection:
+        src = path.read_text()
+        assert not any(t in src for t in tokens), path
+    # In the scripted baselines only the privileged oracle reads the held-out family.
+    bl = ast.parse((py / "research_baselines.py").read_text())
+    users = set()
+    for fn in ast.walk(bl):
+        if isinstance(fn, ast.FunctionDef):
+            for node in ast.walk(fn):
+                if isinstance(node, ast.Attribute) and node.attr.startswith(
+                        ("heldout_", "HELDOUT", "_HELDOUT")):
+                    users.add(fn.name)
+    assert users == {"agent_oracle", "main"}
+
+
+def test_heldout_gym_id():
+    assert RE.RESEARCH_HELDOUT_ENV_ID == "Waremax/ResearchHeldout-v0" in gym.registry
+    env = gym.make("Waremax/ResearchHeldout-v0", **SMALL)
+    obs, _ = env.reset(seed=2)
+    assert env.unwrapped.session.split == "heldout" and "Held-out check" in obs["text"]
+    with pytest.raises(ValueError):
+        R.ResearchSession(0, split="test")
 
 
 # -- policies ------------------------------------------------------------------------------

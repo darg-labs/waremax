@@ -213,3 +213,35 @@ def test_llm_longer_random_prefix(label, expected):
     assert len(rs) == 10
     d = [float(r["service_level_pct"]) - float(r["fallback_full_service_level_pct"]) for r in rs]
     assert fmt(*mean_ci(d)) == expected
+
+
+# -- Research-v0, held-out split (research_v0_heldout.csv vs research_v0.csv) -------------
+
+
+def _research(name, agent):
+    return {int(r["episode_seed"]): r for r in rows(name) if r["agent"] == agent}
+
+
+def test_research_heldout_vs_sealed():
+    from waremax_gym.stats import paired_test
+
+    def rew(name, agent):
+        d = _research(name, agent)
+        return [float(d[e]["reward"]) for e in sorted(d)]
+    # The careful scientist's paired drop from the sealed to the held-out split.
+    t = paired_test(rew("research_v0.csv", "careful"), rew("research_v0_heldout.csv", "careful"))
+    assert (f"{t['mean']:+.3f} ± {t['ci']:.3f}", round(t["p"], 2)) == ("+0.128 ± 0.235", 0.28)
+    assert (t["wins"], t["ties"], t["losses"]) == (9, 16, 5)
+    sealed, held = _research("research_v0.csv", "careful"), _research("research_v0_heldout.csv",
+                                                                       "careful")
+    # least_busy - round_robin (question 9): -36 to -39 sealed, -31 to -36 held-out.
+    q9 = [e for e in sealed if sealed[e]["question"] == "9"]
+    assert sorted(round(float(sealed[e]["sealed_mean"])) for e in q9) == [-39, -38, -36]
+    assert sorted(round(float(held[e]["sealed_mean"])) for e in q9) == [-36, -33, -31]
+    assert round(-float(sealed[9]["ci_high"]), 2) == 34.36 and held[9]["verdict"] == "refuted"
+    # Questions 5 and 8 change sign, all within 1.1 points.
+    small = [e for e in sealed if sealed[e]["question"] in ("5", "8")]
+    flips = [e for e in small
+             if float(sealed[e]["sealed_mean"]) * float(held[e]["sealed_mean"]) < 0]
+    assert len(flips) == 5 and all(abs(float(r[e]["sealed_mean"])) < 1.1
+                                   for e in flips for r in (sealed, held))

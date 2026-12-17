@@ -2,7 +2,7 @@
 
 # WareMax
 
-**A deterministic warehouse-robotics simulator and reinforcement-learning benchmark for task allocation in Robotic Mobile Fulfillment Systems (RMFS).**
+**Train and compare robot-dispatching policies in a simulated warehouse that replays bit-for-bit from a seed, with baselines that show how much room is left above the best hand-written rule.**
 
 [![CI](https://github.com/skelf-labs/waremax/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/skelf-labs/waremax/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
@@ -24,9 +24,11 @@
 
 ---
 
+**Headline result.** On `Waremax/MixedFleetTight-v1`, a one-step rollout over the simulator's own snapshots, averaging over sampled futures rather than reading the true one, reaches **84.8 ± 2.4%** service level, against 75.5 ± 3.7% for the best heuristic (`auction`) and 42.2 ± 3.7% for masked-random: +9.3 ± 2.7 points over `auction`, paired over the 30 benchmark seeds. A short PPO run reaches 59.5 ± 3.9%. The rollout is a reference, not the optimum. Receipt: [`baselines_v1.md`](crates/waremax-gym/python/results/baselines_v1.md) (raw rows in [`baselines_v1.csv`](crates/waremax-gym/python/results/baselines_v1.csv)); every number in this README is in the [claim ledger](CLAIMS.md).
+
 ## What is WareMax?
 
-**WareMax** is a discrete-event simulator (DES) for **Robotic Mobile Fulfillment Systems** (RMFS): fleets of autonomous mobile robots (AMRs) that carry inventory to pick stations, in the style of Kiva / Amazon Robotics. It is released as an RL benchmark for the dispatching decision, *which robot serves which pick task*:
+**WareMax** is a deterministic discrete-event simulator (DES) and reinforcement-learning benchmark for task allocation in **Robotic Mobile Fulfillment Systems** (RMFS): fleets of autonomous mobile robots (AMRs) that carry inventory to pick stations, in the style of Kiva / Amazon Robotics. It is released as an RL benchmark for the dispatching decision, *which robot serves which pick task*:
 
 - **Gymnasium environments** `Waremax/<Scenario>-v1` (and the original `-v0`) over a Rust simulator, with an action mask over candidate robots and five reward modes (sparse, dense, attribution, attribution_full, routed). The full contract is in [`docs/environment.md`](docs/environment.md).
 - **Deterministic.** The same seed and action sequence give the same trajectory, and tests check this.
@@ -73,7 +75,7 @@ Service level (%), mean ± 95% CI over 30 seeds. Produced by [`benchmark.py`](cr
 
 ## Quickstart
 
-Building the Python package compiles the Rust extension, so you need a [Rust toolchain](https://rustup.rs) (1.89 or newer) and Python 3.10–3.13.
+Building the Python package compiles the Rust extension, so you need a [Rust toolchain](https://rustup.rs) (1.89 or newer; with rustup, the version CI uses, 1.100.1, is picked up from [`rust-toolchain.toml`](rust-toolchain.toml)) and Python 3.10–3.13. To install the exact Python versions CI tests with, add `-c crates/waremax-gym/requirements/ci.txt` to `pip install`.
 
 ```bash
 git clone https://github.com/skelf-labs/waremax.git
@@ -229,12 +231,14 @@ A learning-curve figure (candidate vs. flattened MLP) is at [`learning_curves.pd
 ## What doesn't work yet
 
 - **The v0 scenarios do not separate good from random dispatching.** Masked-random matches the best heuristic on all four ([`docs/baselines.md`](docs/baselines.md#v0-baselines)); use the `-v1` scenarios.
+- **On v0, `auction` and `workload_balanced` reduce to `nearest_robot`** ([known issue](docs/baselines.md#known-issues)). The `-v1` IDs fix this; v0 keeps the old behaviour so its trajectories do not change.
 - **Learned agents stay below the best heuristic.** The committed PPO runs (40k–50k steps, 3 training seeds) beat masked-random on v1 but not `auction`; longer or better-designed training has not been tried.
-- **The rollout references are expensive.** About 0.1–0.8 s per decision, minutes per shift ([`docs/headroom.md`](docs/headroom.md#cost-of-rollout)); the scenario-selection rule was amended once after seeing the sweep data.
-- **The LLM baseline is a floor.** One small local model, 10 decisions per shift, 10 seeds; its end-of-shift score is not distinguishable from a random prefix ([`docs/llm-agents.md`](docs/llm-agents.md)).
+- **The rollout references are not the optimum, and they are expensive.** One improvement step over `auction` with a 300 s look-ahead; the optimum is unknown. About 0.1–0.8 s per decision, minutes per shift ([`docs/headroom.md`](docs/headroom.md#cost-of-rollout)). The scenario-selection rule was amended once after seeing the sweep data.
+- **The benchmark seeds are sealed, but not drawn from a held-out setting.** Selection (2000–2009) and benchmark (1000–1029) seeds are disjoint and a test enforces it ([seed split](docs/baselines.md#seed-split)), but they come from the same scenario distributions, and all four v1 scenarios share one layout family. The v0 PPO grid has no selection seeds: its "best configuration" is picked on its evaluation seeds.
+- **The LLM baseline is a floor.** One small local model, 10 decisions per shift, 10 seeds; its end-of-shift score is not distinguishable from a random prefix ([`docs/llm-agents.md`](docs/llm-agents.md)). The MixedFleetUrgent-v1 briefing misstates the urgent orders' due time, and the OpenEnv server's `reset` accepts only v0 scenario names.
 - **Research-v0 has only scripted results.** No LLM or learned agent has been run; the ten-question menu is fixed (and memorisable); against `auction` the policy family offers little to discover, so those questions mostly test restraint; the strict confirmation rule leaves a third of the careful scientist's directional claims unconfirmed; selection and sealed seeds share one distribution. Details: [`docs/research-env.md`](docs/research-env.md#what-doesnt-work-yet).
 - **Determinism across platforms is untested.** CI runs Linux x86-64 only ([`docs/environment.md`](docs/environment.md#seeds-and-determinism)).
-- **The claim ledger is partial.** [`CLAIMS.md`](CLAIMS.md) covers the Research-v0 numbers; the earlier numbers in this README and `docs/` link to their result files but have no ledger rows yet.
+- **Some numbers cannot be re-checked from the repository alone.** The PPO models were not saved, so the PPO rows can only be re-trained, and their library versions and hardware were not recorded; the rollout rows of the v1 baselines were not re-run on recorded hardware (12.5 hours of single-process time); two numbers have no committed receipt at all. [`CLAIMS.md`](CLAIMS.md#results-without-a-receipt) lists them. The other v0 and v1 baseline rows were re-run from a fresh clone and match ([receipt](crates/waremax-gym/python/results/reproduction_2026-12-17.md)).
 
 ## Simulator CLI
 
@@ -254,6 +258,29 @@ waremax compare scenario.yaml \
     --param policies.task_allocation=least_busy \
     --param policies.task_allocation=round_robin
 ```
+
+## Repository map
+
+| path | what it is |
+|---|---|
+| [`src/`](src) | the `waremax` CLI binary (simulation runs, sweeps, comparisons, A/B tests, reports) |
+| [`crates/`](crates) | the Cargo workspace: simulator crates, the RL control seam (`waremax-rl`), the REST/WebSocket API, and `waremax-gym` (PyO3 bindings, the `waremax_gym` Python package, benchmark, sweep and training scripts, tests, and `python/results/` with every committed result) |
+| [`integrations/`](integrations) | LLM-agent adapters (experimental): OpenEnv MCP server, TRL `environment_factory`, and the LLM baseline harness |
+| [`examples/`](examples) | `python/quickstart.py` (the README quickstart, run by CI) and a sample scenario YAML |
+| [`docs/`](docs) | **canonical** research and contract docs: environment contract, baselines, headroom, LLM agents, Research-v0, simulator design |
+| [`documentation/`](documentation) | the MkDocs user-guide site for the simulator and CLI; its example outputs are illustrative, and where it and `docs/` differ, `docs/` is authoritative |
+| [`apps/`](apps) | `frontend`: an Astro/Vue web front end for the API server |
+| [`docker/`](docker) | Dockerfile for the API server and CapRover definitions for the API and front end |
+| [`scripts/`](scripts) | `deploy.sh` (CapRover deploy) and `publish-crates.sh` (crates.io publishing with checks; maintainers only) |
+| [`.github/`](.github) | CI workflow (`ci.yml`) and Dependabot configuration |
+| [`CLAIMS.md`](CLAIMS.md) | the claim ledger: every number in this README and `docs/` → evidence file → command → commit → hardware |
+| [`CHANGELOG.md`](CHANGELOG.md) | changes, newest first |
+| [`Cargo.toml`](Cargo.toml), [`Cargo.lock`](Cargo.lock) | workspace manifest and locked Rust dependencies |
+| [`rust-toolchain.toml`](rust-toolchain.toml) | the Rust version CI builds and tests with (1.100.1); the MSRV is 1.89 |
+| [`LICENSE`](LICENSE), [`CITATION.cff`](CITATION.cff), [`SECURITY.md`](SECURITY.md), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | MIT licence, citation metadata, security policy, contribution guide, code of conduct |
+| [`.gitignore`](.gitignore) | ignored build outputs and environments |
+
+Python dependency locks live in [`crates/waremax-gym/requirements/`](crates/waremax-gym/requirements): `ci.txt` (everything CI installs, Python 3.10–3.13) and `train.txt` (the CPU-only PPO stack).
 
 ## Architecture
 
@@ -302,7 +329,7 @@ Each crate has its own `README.md` with API entry points; see [Concepts](#concep
 
 ## Reproducibility
 
-WareMax is engineered for exact reproducibility. The core simulator is **single-threaded** (per scenario), uses a **ChaCha8** RNG seeded from `u64`, and applies canonical (id-based) tie-breaking throughout — in inventory placement, station/charging selection, and all heuristic policies. The RL control loop wraps the simulator with a **strict crossbeam ping-pong handshake** between a worker thread (the simulation) and the agent, so exactly one side runs at a time and `(seed, action sequence) ⇒ trajectory`. Reproducibility is enforced by the `waremax-rl` determinism tests.
+WareMax is engineered for exact reproducibility. The core simulator is **single-threaded** (per scenario), uses a **ChaCha8** RNG seeded from `u64`, and applies canonical (id-based) tie-breaking throughout — in inventory placement, station/charging selection, and all heuristic policies. The RL control loop wraps the simulator with a **strict crossbeam ping-pong handshake** between a worker thread (the simulation) and the agent, so exactly one side runs at a time and `(seed, action sequence) ⇒ trajectory`. Reproducibility is enforced by the `waremax-rl` determinism tests. Toolchain and dependencies are pinned: `Cargo.lock`, [`rust-toolchain.toml`](rust-toolchain.toml) and the Python constraints in [`crates/waremax-gym/requirements/`](crates/waremax-gym/requirements), which CI installs from. Benchmark seeds are listed in [`docs/baselines.md`](docs/baselines.md#seed-split), and the third-party model behind the LLM floor is pinned by Hugging Face revision and SHA256 in [`docs/llm-agents.md`](docs/llm-agents.md#protocol).
 
 ## Configuration
 
@@ -395,6 +422,7 @@ Start with `routed` (per-decision controllable cost, the default). `attribution`
 - [LLM agents](docs/llm-agents.md) (experimental)
 - [Research-v0: claims checked on sealed seeds](docs/research-env.md) (experimental)
 - [Claim ledger](CLAIMS.md)
+- [Seed split](docs/baselines.md#seed-split): benchmark, selection and training seeds, and the tests that keep them apart
 - [System architecture](docs/system-architecture.md)
 - [Simulation model](docs/simulation-model.md)
 - [Dispatching policies](docs/dispatching-policies.md)

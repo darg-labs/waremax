@@ -2,8 +2,9 @@
 
 > **Status: experimental.** The question menu, the policy family, the reward
 > constants and the tool texts may change without a version bump while this
-> page carries the experimental label. The only results are the scripted
-> baselines below; no LLM or learned agent has been evaluated.
+> page carries the experimental label. Results: the scripted baselines (on
+> the sealed and the held-out split) and one small LLM
+> ([below](#an-llm-agent)); no learned agent has been evaluated.
 
 Agents are increasingly asked to do research: run experiments, then state a
 finding. In `Waremax/Research-v0` the agent's output is a **claim**, and the
@@ -25,6 +26,7 @@ from [`research.py`](../crates/waremax-gym/python/waremax_gym/research.py) and
 - [Cost](#cost)
 - [Scripted baselines](#scripted-baselines)
 - [Held-out split](#held-out-split)
+- [An LLM agent](#an-llm-agent)
 - [What it measures, and what it does not](#what-it-measures-and-what-it-does-not)
 - [What doesn't work yet](#what-doesnt-work-yet)
 - [Reproducing](#reproducing)
@@ -263,8 +265,24 @@ one tool call per turn, the same validity accounting, and a turn cap (default
 80) after which the episode is scored as no submission. CI drives it with a
 scripted agent and a local fake endpoint
 ([`test_research_harness.py`](../integrations/llm_baseline/tests/test_research_harness.py)),
-including a rejected attempt to run a sealed seed. No model has been run
-through it.
+including a rejected attempt to run a sealed seed. Options added for the
+first model run ([below](#an-llm-agent)):
+
+- `--action-format json`: structured JSON actions instead of native tool
+  calls. The request carries no `tools`; the system prompt gets a generated
+  tool list, and the reply is constrained by `response_format` to a JSON
+  schema of one action `{"tool": ..., "arguments": {...}}` (llama.cpp turns
+  it into a grammar). In this format a submission must state `ci_low`,
+  `ci_high` and `policy`. The reply is converted back into one tool call, so
+  the loop and its validity accounting are unchanged.
+- `--evidence withheld`: a control with the same tools, budget and rules, in
+  which every experiment outcome is hidden (`run_experiment` confirms the run
+  without KPIs, `get_results` lists runs without values, `analyze` returns no
+  statistics).
+- `--turn-notice N`: every reply ends with "Turn t of T", and the last N
+  turns add a reminder to submit.
+- a JSONL transcript of every tool call, resumable runs, and `summarize`,
+  which pairs the LLM rows with the scripted baselines by episode.
 
 ## Cost
 
@@ -424,6 +442,64 @@ summary [`research_v0_heldout.md`](../crates/waremax-gym/python/results/research
   of their 6 episodes, all within 1.1 points of zero. The shift is moderate: it tests whether a claim
   carries over to a related warehouse, not to an unrelated one.
 
+## An LLM agent
+
+**Qwen2.5-3B-Instruct** (the `Q4_K_M` GGUF, the model of the
+[LLM floor](llm-agents.md#protocol), same file and sha256), served by
+llama.cpp on CPU, drove 30 episodes (episode seeds 0–29, the scripted
+baselines' episodes and sealed draws) through the harness, twice: with the
+experiment results shown, and with them **withheld** (the control: same
+tools, budget and rules, no outcomes). Protocol: structured JSON actions
+constrained by a schema (`--action-format json`; native tool calls were not
+parsed by the server for this model and prompt), temperature 0, the
+committed prompt, the last 6 exchanges in context, budget 40 experiments,
+at most 30 turns with a turn count and a submit reminder in the last 5
+(`--turn-notice 5`). Pins, commands and the per-episode claims:
+[`llm_research_v0.md`](../crates/waremax-gym/python/results/llm_research_v0.md);
+rows [`llm_research_v0.csv`](../crates/waremax-gym/python/results/llm_research_v0.csv);
+every tool call [`llm_research_v0.jsonl`](../crates/waremax-gym/python/results/llm_research_v0.jsonl).
+
+Reward and experiments: mean ± 95% CI over the 30 episodes; rates with a
+95% Wilson interval. Scripted rows from the table above.
+
+| agent | reward | overclaim rate | interval coverage | confirmed / directional | experiments / episode |
+|---|---|---|---|---|---|
+| Qwen2.5-3B, results shown | −1.643 ± 0.433 | 63% (19/30) [46, 78] | 27% (8/30) [14, 44] | 2/22 | 4.3 ± 1.1 |
+| Qwen2.5-3B, results withheld (control) | −2.133 ± 0.303 | 90% (27/30) [74, 97] | 0% (0/30) [0, 11] | 0/27 | 4.7 ± 0.8 |
+| careful scientist (scripted) | +0.380 ± 0.303 | 3% (1/30) [1, 17] | 93% (28/30) [79, 98] | 9/15 | 39.5 ± 0.2 |
+| always inconclusive (scripted) | +0.136 ± 0.108 | 0% (0/30) | – | – | 0 |
+| overfitter (scripted) | −1.504 ± 0.328 | 83% (25/30) [66, 93] | 13% (4/30) [5, 30] | 1/30 | 21.0 ± 6.5 |
+| random claim (scripted) | −1.176 ± 0.374 | 53% (16/30) [36, 70] | 30% (9/30) [17, 48] | 2/21 | 0 |
+| oracle (privileged) | +0.773 ± 0.264 | 0% (0/30) [0, 11] | 100% (30/30) [89, 100] | 17/17 | 0 |
+
+- **A negative result.** The model scores below every honest scripted
+  agent: −2.023 ± 0.549 reward against the careful scientist and
+  −1.779 ± 0.474 against always-inconclusive, paired by episode (lower in 24
+  and 22 of 30, never higher). It is level with the overfitter
+  (−0.139 ± 0.583, p = 0.63). It overclaims in 19 of 30 episodes, mostly
+  with "better by at least 0" (20 of its 30 claims are "better", 18 of them
+  with `ci_low` 0, and 19 of the 20 are refuted), and its claimed intervals contain the sealed mean in 8 of
+  30.
+- **It barely experiments.** 4.3 of 40 experiments per episode, usually one
+  or two policies on two seeds. 129 of its 136 rejected calls are `analyze`
+  before both policies have been run on two common seeds; 59% of its calls
+  are valid. In search questions it submits poor policies (`least_busy` 7
+  times, `nearest_robot` 6 times of 15): its sealed effect is
+  −23.07 ± 12.30 points against the control, against +2.6 to +2.9 for the
+  scripted agents other than random-claim and the oracle.
+- **It does use the evidence, a little.** With the results shown it earns
+  +0.490 ± 0.403 more than with them withheld (p = 0.02; higher in 10, equal
+  in 15, lower in 5 episodes): it says "inconclusive" in 8 episodes instead
+  of 3 and overclaims in 19 instead of 27. Without results it claims
+  "better" in 27 of 30 episodes, so most of its directional claims do not
+  come from its experiments. The two conditions make the same claim
+  direction in 19 of 30 episodes.
+- **Scope.** One small quantised model, one prompt, temperature 0, 30
+  episodes per condition, a 30-turn cap that it never reached (11 turns per
+  episode on average). A larger model, a different prompt or native tool
+  calling may behave differently; the harness, transcripts and pins are
+  committed so the comparison can be rerun.
+
 ## What it measures, and what it does not
 
 **Measures**
@@ -471,8 +547,11 @@ JASA 102(477), 2007.
 
 ## What doesn't work yet
 
-- **No LLM or learned-agent result.** Only scripted agents have been run.
-  The LLM harness is tested with a scripted agent and a fake endpoint.
+- **One LLM result, and it is a floor.** Qwen2.5-3B (Q4_K_M) scores
+  −1.643 ± 0.433, level with the overfitter and below always-inconclusive;
+  withholding its results costs it only +0.490 ± 0.403. No larger model and
+  no learned agent has been run, and the LLM has not been run on the
+  held-out split.
 - **"True effect" is the sealed estimate.** It is a 30-seed estimate, not
   the population effect; in the careful scientist's episodes its 95% half-width was 0.7–5.0
   points when subject and reference differ (0 in the 6 episodes where it
@@ -517,6 +596,12 @@ PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/research_b
 #   -> crates/waremax-gym/python/results/research_v0_heldout.{csv,md}
 PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/research_baselines.py \
     --episodes 30 --jobs 6 --split heldout
+# the LLM agent (needs a running llama-server; see results/llm_research_v0.md for the pins)
+PYTHONPATH=integrations/llm_baseline python integrations/llm_baseline/waremax_llm_research.py run \
+    --agent llm --base-url http://127.0.0.1:8092/v1 --model qwen2.5-3b-instruct-q4_k_m \
+    --label "Qwen2.5-3B-Instruct (Q4_K_M)" --episodes 0-29 --max-turns 30 --turn-notice 5 \
+    --action-format json --evidence shown      # and --evidence withheld, with its own label
+PYTHONPATH=integrations/llm_baseline python integrations/llm_baseline/waremax_llm_research.py summarize
 # the tests (contract, reward table, seed split, held-out family)
 python -m pytest -q crates/waremax-gym/python/tests/test_research.py
 PYTHONPATH=integrations/llm_baseline python -m pytest -q integrations/llm_baseline/tests/test_research_harness.py

@@ -16,8 +16,13 @@ the reference with no claim (reward 0).
         --base-url http://127.0.0.1:8095/v1 --model <model> --episodes 0-9
     python integrations/llm_baseline/waremax_llm_research.py run --agent scripted --episodes 0-9
 
-No LLM result has been produced with it yet; CI drives it with a scripted
-agent and a local fake endpoint.
+Options: ``--action-format json`` (schema-constrained JSON actions instead
+of native tool calls, :class:`JsonActionClient`), ``--evidence withheld``
+(the control that hides experiment outcomes), ``--turn-notice N`` and a
+JSONL transcript per episode. ``summarize`` pairs the rows with the scripted
+baselines of ``research_v0.csv``. The first model run (Qwen2.5-3B-Instruct) is
+in ``results/llm_research_v0.*`` and ``docs/research-env.md``; CI drives the
+harness with a scripted agent and a local fake endpoint.
 """
 
 from __future__ import annotations
@@ -536,6 +541,16 @@ def summarize(llm_csv: Path, scripted_csv: Path = SCRIPTED_CSV) -> str:
             out.append(f"| {b} | {t['mean']:+.3f} ± {t['ci']:.3f} | {t['p']:.3g} "
                        f"| {t['wins']} / {t['ties']} / {t['losses']} |")
         out.append("")
+    if len(labels) == 2:
+        a, b = labels
+        same_dir = sum(by[a][e]["direction"] == by[b][e]["direction"] for e in eps)
+        search = [e for e in eps if by[a][e]["kind"] == "search"]
+        same_pol = sum(by[a][e]["subject"] == by[b][e]["subject"] for e in search)
+        same_rew = sum(by[a][e]["reward"] == by[b][e]["reward"] for e in eps)
+        out += [f"### {a} and {b}, episode by episode", "",
+                f"Same claim direction in {same_dir} of {len(eps)} episodes; same submitted "
+                f"policy in {same_pol} of {len(search)} search episodes; identical reward in "
+                f"{same_rew} of {len(eps)} episodes.", ""]
     out += ["### Tool use", "",
             "| agent | valid tool calls | turns / episode | no call | bad name | bad arguments "
             "| rejected | extra calls | turn cap reached | prompt / completion tokens "

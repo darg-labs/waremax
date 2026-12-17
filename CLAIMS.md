@@ -39,7 +39,7 @@ were re-run from a fresh clone on 2026-12-17 and match the committed CSVs
 | E-lc | `results/learning_curves.csv` and `learning_curves.pdf` |
 | E-llm | `results/llm_v1.md`, `llm_v1.csv` (one row per agent and episode), `llm_v1.jsonl` (the agent's decisions) |
 | E-pre | `results/llm_v1_prefix_check.csv` |
-| E-res | `results/research_v0.md`, `research_v0.csv`, `research_v0_timing.md`; held-out split `research_v0_heldout.{md,csv}` (E2 below) |
+| E-res | `results/research_v0.md`, `research_v0.csv`, `research_v0_timing.md`; held-out split `research_v0_heldout.{md,csv}` (E2 below); the LLM agent `llm_research_v0.{md,csv,jsonl}` (E3 below) |
 
 **Commands** (from the repository root, after `pip install ./crates/waremax-gym`,
 with `PYTHONPATH=crates/waremax-gym/python`)
@@ -109,7 +109,7 @@ with `PYTHONPATH=crates/waremax-gym/python`)
 | A14 | Controllability: 56.0% vs 51.6% on-time over 8 training seeds each; Welch's t = 1.45, p ≈ 0.17 | E-ppo0 `runs.csv` (Congested) | K-ppo0; K-T `test_v0_ppo_controllability_welch` | G-ppo0 | H-ppo0 |
 | A16 | The v1 rollout rows took 12.5 hours of single-process wall time ("What doesn't work yet") | E-v1, E-v1h CSVs `wall_s` | K-T `test_v1_episode_cost_and_size` | G-v1, G-v1h | H-v1 |
 | A17 | v0 and v1 non-rollout baseline rows re-run from a fresh clone and match ("What doesn't work yet") | [`reproduction_2026-12-17.md`](crates/waremax-gym/python/results/reproduction_2026-12-17.md) | K-v0; the v1 command in that file | G-X | H-X |
-| A15 | Research-v0 numbers (rewards, overclaim rates, +1.884 ± 0.475, 26 of 30, 11–17 CPU s per episode) | see R1–R21 | | | |
+| A15 | Research-v0 numbers (rewards, overclaim rates, +1.884 ± 0.475, 26 of 30, 11–17 CPU s per episode; the held-out split; the LLM agent) | see R1–R26 | | | |
 
 ## docs/baselines.md
 
@@ -209,7 +209,7 @@ and [`research_v0_heldout.md`](crates/waremax-gym/python/results/research_v0_hel
 **Command K4:** `python crates/waremax-gym/python/research_baselines.py --episodes 30 --jobs 6 --split heldout`
 (the summary header names the parent commit `b606db3`, because the rows were
 produced from the uncommitted working tree that became **G2**, the commit
-that adds E2). **Hardware H3:** Intel Core i9-12950HX (24 threads), Linux
+that adds E2, `545abf9`). **Hardware H3:** Intel Core i9-12950HX (24 threads), Linux
 x86_64, Python 3.13.15, 6 worker processes, load average about 25 (a
 llama-server and another job running); 3,118 user CPU seconds, 11 min 39 s
 wall (`/usr/bin/time -v`, not committed). The rewards do not depend on load
@@ -222,6 +222,32 @@ or `--jobs`.
 | R19 | Careful scientist sealed − held-out reward +0.128 ± 0.235 (p = 0.28; 9/16/5) | README; research-env.md | E1 and E2 CSVs | K-T `test_research_heldout_vs_sealed` | G1, G2 | H1, H3 |
 | R20 | `least_busy` − `round_robin` about −36 to −39 sealed and −31 to −36 held-out; the careful scientist's "worse by at least 34.36" claim (episode 9) refuted on the held-out split; questions 5 and 8 change sign in 5 of 6 episodes, within 1.1 points | research-env.md | E1 and E2 CSVs (`careful` rows) | K-T `test_research_heldout_vs_sealed` | G1, G2 | H1, H3 |
 | R21 | The held-out order rate was chosen from a 5-seed scan (design seeds 9000–9004) of 7–13 orders/min; 9 and more overload the larger layout | research-env.md | **No committed receipt**: the scan's output was not committed | — | G2 | H3 |
+
+## Research-v0: the LLM agent
+
+- **Evidence E3:** [`llm_research_v0.csv`](crates/waremax-gym/python/results/llm_research_v0.csv)
+  (one row per condition and episode), [`llm_research_v0.jsonl`](crates/waremax-gym/python/results/llm_research_v0.jsonl)
+  (every tool call) and [`llm_research_v0.md`](crates/waremax-gym/python/results/llm_research_v0.md)
+  (pins and the generated tables). Scripted rows: E1.
+- **Command K5:** the `waremax_llm_research.py run` and `summarize` commands
+  in [`docs/research-env.md`](docs/research-env.md#reproducing), against the
+  `llama-server` command in E3.
+- **Commit G3:** rows and transcripts produced by the harness at `ac5e356`;
+  committed, with the summary, in the commit that adds E3.
+- **Hardware H4:** Intel Core i9-12950HX (24 threads, shared; load average
+  25–30), Linux 7.0 x86_64, Python 3.13.15, no GPU; llama.cpp b13171, CPU
+  build, 10 threads, two slots; model `Qwen/Qwen2.5-3B-Instruct-GGUF` at
+  revision `7dabda4d13d513e3e842b20f0d435c732f172cbe`, sha256
+  `626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d`
+  (recomputed from the file used).
+
+| # | claim | where stated | evidence | command | commit | hardware |
+|---|---|---|---|---|---|---|
+| R22 | LLM reward −1.643 ± 0.433 (shown), −2.133 ± 0.303 (withheld); overclaim 63% (19/30) and 90% (27/30); coverage 27% (8/30) and 0% (0/30); confirmed 2/22 and 0/27; experiments 4.3 ± 1.1 and 4.7 ± 0.8 per episode; sealed effect −23.07 ± 12.30 points | README; research-env.md; CHANGELOG | E3: summary table | K5 | G3 | H4 |
+| R23 | LLM − careful −2.023 ± 0.549 (0/6/24); − always-inconclusive −1.779 ± 0.474 (0/8/22); − overfitter −0.139 ± 0.583 (p = 0.63); shown − withheld +0.490 ± 0.403 (p = 0.02; 10/15/5) | README; research-env.md | E3: "against every other agent" | K5 | G3 | H4 |
+| R24 | Same claim direction in 19 of 30 episodes; 59% valid calls; 11 turns per episode, cap never reached | research-env.md | E3: summary | K5 | G3 | H4 |
+| R25 | 20 "better" claims (18 with `ci_low` 0, 19 refuted); "inconclusive" 8 vs 3 episodes; "better" in 27 of 30 withheld; 129 of 136 rejected calls are `analyze` without two common seeds; submitted `least_busy` 7 and `nearest_robot` 6 times of 15 | research-env.md | E3 CSV and JSONL | K-T `test_llm_research_details` | G3 | H4; H-CI |
+| R26 | About 160 s per episode; two discarded attempts (native tool calls not parsed; a first JSON run without the required submission fields) | `llm_research_v0.md` | E3 CSV `wall_s`; the discarded attempts are described, not committed | K5 | G3 | H4 |
 
 ## CHANGELOG.md
 

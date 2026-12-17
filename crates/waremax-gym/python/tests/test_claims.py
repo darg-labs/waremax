@@ -245,3 +245,31 @@ def test_research_heldout_vs_sealed():
              if float(sealed[e]["sealed_mean"]) * float(held[e]["sealed_mean"]) < 0]
     assert len(flips) == 5 and all(abs(float(r[e]["sealed_mean"])) < 1.1
                                    for e in flips for r in (sealed, held))
+
+
+# -- Research-v0, the LLM agent (llm_research_v0.csv / .jsonl) ------------------------------
+
+
+def test_llm_research_details():
+    rs = rows("llm_research_v0.csv")
+    shown = [r for r in rs if r["evidence"] == "shown"]
+    hidden = [r for r in rs if r["evidence"] == "withheld"]
+    assert len(shown) == len(hidden) == 30
+    better = [r for r in shown if r["direction"] == "better"]
+    assert len(better) == 20 and sum(float(r["ci_low"]) == 0 for r in better) == 18
+    assert sum(r["verdict"] == "refuted" for r in better) == 19
+    assert sum(r["direction"] == "inconclusive" for r in shown) == 8
+    assert sum(r["direction"] == "inconclusive" for r in hidden) == 3
+    assert sum(r["direction"] == "better" for r in hidden) == 27
+    subjects = [r["subject"] for r in shown if r["kind"] == "search"]
+    assert (len(subjects), subjects.count("least_busy"), subjects.count("nearest_robot")) == (15, 7, 6)
+    assert sum(int(r["rejected"]) for r in shown) == 136
+    rejected_analyze = 0
+    with open(RESULTS / "llm_research_v0.jsonl") as f:
+        for line in f:
+            ep = json.loads(line)
+            if ep["evidence"] == "shown":
+                rejected_analyze += sum(c["tool"] == "analyze" and c["result"].startswith("Need both")
+                                        for c in ep["calls"])
+    assert rejected_analyze == 129
+    assert 155 < statistics.fmean(float(r["wall_s"]) for r in rs) < 165  # "about 160 s"

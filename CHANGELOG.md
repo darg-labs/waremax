@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The first LLM agent on Research-v0: Qwen2.5-3B-Instruct (Q4_K_M) through
+  the research harness with schema-constrained JSON actions, 30 episodes,
+  with its experiment results shown and withheld (the control). Reward
+  −1.643 ± 0.433 shown and −2.133 ± 0.303 withheld (careful scientist
+  +0.380); overclaim rate 63% and 90%. Rows, transcripts and pins in
+  `results/llm_research_v0.{csv,jsonl,md}`. The harness gained
+  `--action-format json`, `--evidence withheld`, `--turn-notice`, JSONL
+  transcripts and `summarize`.
 - Research-v0 held-out split (experimental): `ResearchSession(split="heldout")`,
   `Waremax/ResearchHeldout-v0` and `research_baselines.py --split heldout`
   verify claims on a held-out variant of each scenario (the `high_load`

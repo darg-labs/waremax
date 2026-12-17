@@ -317,4 +317,4 @@ waremax analyze --scenario problematic.yaml \
 
 - [run](run.md) - Run simulations
 - [Root Cause Analysis](../concepts/metrics/rca.md) - Concepts
-- [Bottleneck Identification](../tutorials/analysis/bottleneck-identification.md) - Tutorial
+- [Finding Bottlenecks](../tutorials/analysis/finding-bottlenecks.md) - Tutorial

@@ -397,5 +397,5 @@ mod tests {
 ## Related
 
 - [Architecture Overview](../architecture/overview.md)
-- [Entities API](../api/entities.md)
+- [Entities API](https://github.com/skelf-labs/waremax/tree/main/crates/waremax-entities)
 - [Events](../../concepts/simulation/events.md)

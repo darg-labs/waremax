@@ -43,11 +43,11 @@ Crate documentation.
 
 | Crate | Description |
 |-------|-------------|
-| [waremax-core](api/core.md) | Core simulation engine |
-| [waremax-config](api/config.md) | Configuration parsing |
-| [waremax-entities](api/entities.md) | Simulation entities |
-| [waremax-policies](api/policies.md) | Decision policies |
-| [waremax-metrics](api/metrics.md) | Metrics collection |
+| [waremax-core](https://github.com/skelf-labs/waremax/tree/main/crates/waremax-core) | Core simulation engine |
+| [waremax-config](https://github.com/skelf-labs/waremax/tree/main/crates/waremax-config) | Configuration parsing |
+| [waremax-entities](https://github.com/skelf-labs/waremax/tree/main/crates/waremax-entities) | Simulation entities |
+| [waremax-policies](https://github.com/skelf-labs/waremax/tree/main/crates/waremax-policies) | Decision policies |
+| [waremax-metrics](https://github.com/skelf-labs/waremax/tree/main/crates/waremax-metrics) | Metrics collection |
 
 ### Contributing
 

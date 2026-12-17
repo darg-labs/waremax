@@ -79,6 +79,11 @@ jobs:
           . .venv/bin/activate
           PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/benchmark.py --version 1 --seeds 1 --jobs 4 \
             --policies random_masked,auction,rollout:auction:1:20:2 --out-dir /tmp/bench-v1
+      - name: Research-v0 baselines smoke (2 episodes, 4 sealed seeds)
+        run: |
+          . .venv/bin/activate
+          PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/research_baselines.py \
+            --episodes 2 --n-sealed 4 --jobs 2 --out-dir /tmp/research-v0
 
   llm-integrations:
     name: LLM-agent integrations (OpenEnv, TRL contract)

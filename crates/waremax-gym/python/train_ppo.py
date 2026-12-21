@@ -12,12 +12,16 @@ capacity), so congestion/overload regimes are first-class.
         --timesteps 40000 --reward-modes dense,attribution,routed
 
     python crates/waremax-gym/python/train_ppo.py --check-determinism
+
+``--save-dir DIR`` saves each trained model and a manifest with its SHA256,
+``pip freeze``, Python, CPU and git commit next to it (``model_store.py``).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
 import numpy as np
 import waremax_gym
@@ -80,6 +84,24 @@ def train_one(reward_mode, scn, timesteps, policy="candidate", seed=0):
     return model
 
 
+def save_trained(model, save_dir, manifest_dir, name, script, scn, reward_mode, policy,
+                 train_seed, timesteps, eval_seeds, agg):
+    """Save a v0 model and its manifest (scenario kwargs, reward mode, seed, eval summary)."""
+    from model_store import save_model
+
+    return save_model(model, save_dir, manifest_dir, name, {
+        "script": script,
+        "algorithm": "sb3_contrib.MaskablePPO",
+        "policy": "candidate_policy.CandidateScoringPolicy" if policy == "candidate"
+                  else "MultiInputPolicy",
+        "ppo_kwargs": {"n_steps": 512, "batch_size": 128},
+        "scenario": scn, "reward_mode": reward_mode, "train_seed": train_seed,
+        "timesteps": timesteps,
+        "eval": {"seeds": [min(eval_seeds), max(eval_seeds)], "deterministic": True,
+                 **{f"{m}_mean": round(v[0], 6) for m, v in agg.items()}},
+    })
+
+
 def check_determinism(scn):
     def run():
         env = WaremaxAllocEnv(reward_mode="attribution", **scn)
@@ -129,6 +151,10 @@ def main():
     ap.add_argument("--reward-modes", default="sparse,dense,attribution,routed")
     ap.add_argument("--policy", default="candidate", choices=["candidate", "mlp"])
     ap.add_argument("--check-determinism", action="store_true")
+    ap.add_argument("--save-dir", type=Path,
+                    help="save each trained model here with a JSON manifest (model_store.py)")
+    ap.add_argument("--manifest-dir", type=Path,
+                    help="where to write the manifests (default: --save-dir)")
     args = ap.parse_args()
 
     scn = scenario_from_args(args)
@@ -143,6 +169,10 @@ def main():
     for mode in [m.strip() for m in args.reward_modes.split(",") if m.strip()]:
         model = train_one(mode, scn, args.timesteps, policy=args.policy)
         results[f"ppo_{mode}"] = evaluate_policy(model, scn, eval_seeds)
+        if args.save_dir:
+            save_trained(model, args.save_dir, args.manifest_dir or args.save_dir,
+                         f"ppo_{mode}_{args.policy}_seed0", "train_ppo.py", scn, mode,
+                         args.policy, 0, args.timesteps, eval_seeds, results[f"ppo_{mode}"])
 
     print(f"\nDispatching policies  scn={scn}, {len(eval_seeds)} held-out seeds\n")
     print(format_table(results))

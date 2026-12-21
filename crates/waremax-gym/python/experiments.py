@@ -12,6 +12,10 @@ CI (over training seeds for RL; over eval seeds for the deterministic heuristics
 
 A scenario is a dict of overrides forwarded to the env / baseline (preset,
 horizon, due-time, fleet size, order rate, traffic capacity, ...).
+
+``--save-dir DIR`` saves each trained model and a manifest with its SHA256,
+``pip freeze``, Python, CPU and git commit (``model_store.py``); model files
+stay out of git.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ import math
 import statistics
 from pathlib import Path
 
-from train_ppo import HEURISTICS, evaluate_heuristic, evaluate_policy, train_one
+from train_ppo import HEURISTICS, evaluate_heuristic, evaluate_policy, save_trained, train_one
 from waremax_gym.scenarios import LEGACY_NAMES, scenario_kwargs
 
 # Scenario grid (keys are forwarded as env/baseline kwargs). The definitions
@@ -120,6 +124,10 @@ def run_grid(args):
                     continue
                 model = train_one(mode, scn, args.timesteps, policy=args.policy, seed=ts)
                 agg = evaluate_policy(model, scn, eval_seeds)
+                if args.save_dir:
+                    save_trained(model, args.save_dir, args.manifest_dir or args.save_dir,
+                                 f"{scn_name}_{mode}_{args.policy}_seed{ts}", "experiments.py",
+                                 scn, mode, args.policy, ts, args.timesteps, eval_seeds, agg)
                 append_row(RUNS_CSV, make_row(scn_name, scn, "ppo", mode, args.policy, ts,
                                               args.timesteps, agg, len(eval_seeds)))
                 print(f"[done] {scn_name} ppo/{mode}/{args.policy} seed={ts}: "
@@ -199,6 +207,10 @@ def main():
     ap.add_argument("--policy", default="candidate", choices=["candidate", "mlp"])
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--summarize-only", action="store_true")
+    ap.add_argument("--save-dir", type=Path,
+                    help="save each trained model here with a JSON manifest (model_store.py)")
+    ap.add_argument("--manifest-dir", type=Path,
+                    help="where to write the manifests (default: --save-dir)")
     args = ap.parse_args()
 
     if args.quick:

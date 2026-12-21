@@ -75,3 +75,7 @@ crates/waremax-gym/python/waremax_gym/*.pyd
 # MkDocs build output (mkdocs build -f documentation/mkdocs.yml)
 /site/
 /documentation/site/
+
+# Trained models (train_ppo_v1.py --save-dir): kept out of git, recorded by
+# SHA256 in results/ppo_v1_models/*.json
+crates/waremax-gym/python/results/**/*.zip

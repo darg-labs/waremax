@@ -8,7 +8,7 @@ please reproduce issues against the latest `main` before reporting.
 ## Reporting a vulnerability
 
 Report vulnerabilities privately through
-[GitHub private vulnerability reporting](https://github.com/governor-labs/waremax/security/advisories/new).
+[GitHub private vulnerability reporting](https://github.com/darg-labs/waremax/security/advisories/new).
 Do not include vulnerability details in public issues, pull requests or discussions.
 
 Please include:

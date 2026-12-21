@@ -4,7 +4,7 @@
 
 **Train and compare robot-dispatching policies in a simulated warehouse that replays bit-for-bit from a seed, with baselines that show how much room is left above the best hand-written rule.**
 
-[![CI](https://github.com/governor-labs/waremax/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/governor-labs/waremax/actions/workflows/ci.yml)
+[![CI](https://github.com/darg-labs/waremax/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/darg-labs/waremax/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg?style=flat-square)](Cargo.toml)
 [![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-3776ab.svg?style=flat-square)](.github/workflows/ci.yml)
@@ -78,7 +78,7 @@ Service level (%), mean ± 95% CI over 30 seeds. Produced by [`benchmark.py`](cr
 Building the Python package compiles the Rust extension, so you need a [Rust toolchain](https://rustup.rs) (1.89 or newer; with rustup, the version CI uses, 1.100.1, is picked up from [`rust-toolchain.toml`](rust-toolchain.toml)) and Python 3.10–3.13. To install the exact Python versions CI tests with, add `-c crates/waremax-gym/requirements/ci.txt` to `pip install`.
 
 ```bash
-git clone https://github.com/governor-labs/waremax.git
+git clone https://github.com/darg-labs/waremax.git
 cd waremax
 python -m venv .venv && . .venv/bin/activate
 pip install ./crates/waremax-gym          # builds the extension with maturin; installs gymnasium and numpy
@@ -442,14 +442,14 @@ If you use WareMax in your research, please cite it (see also [`CITATION.cff`](C
   title  = {When Does Learning to Dispatch Help? A Deterministic Benchmark
             and a Controllability Principle for Reward Design in Warehouse Robotics},
   author = {Sarkar, Dipankar},
-  note   = {WareMax benchmark; \url{https://github.com/governor-labs/waremax}},
+  note   = {WareMax benchmark; \url{https://github.com/darg-labs/waremax}},
   year   = {2026}
 }
 ```
 
 ## Contributing
 
-Contributions are welcome: bug reports, scenarios, heuristic baselines, reward modes, RL algorithms and LLM-agent harnesses. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately via [GitHub](https://github.com/governor-labs/waremax/security/advisories/new) (see [SECURITY.md](SECURITY.md)).
+Contributions are welcome: bug reports, scenarios, heuristic baselines, reward modes, RL algorithms and LLM-agent harnesses. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately via [GitHub](https://github.com/darg-labs/waremax/security/advisories/new) (see [SECURITY.md](SECURITY.md)).
 
 ```bash
 cargo test --workspace                                    # Rust unit and determinism tests

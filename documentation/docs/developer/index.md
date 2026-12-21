@@ -43,11 +43,11 @@ Crate documentation.
 
 | Crate | Description |
 |-------|-------------|
-| [waremax-core](https://github.com/governor-labs/waremax/tree/main/crates/waremax-core) | Core simulation engine |
-| [waremax-config](https://github.com/governor-labs/waremax/tree/main/crates/waremax-config) | Configuration parsing |
-| [waremax-entities](https://github.com/governor-labs/waremax/tree/main/crates/waremax-entities) | Simulation entities |
-| [waremax-policies](https://github.com/governor-labs/waremax/tree/main/crates/waremax-policies) | Decision policies |
-| [waremax-metrics](https://github.com/governor-labs/waremax/tree/main/crates/waremax-metrics) | Metrics collection |
+| [waremax-core](https://github.com/darg-labs/waremax/tree/main/crates/waremax-core) | Core simulation engine |
+| [waremax-config](https://github.com/darg-labs/waremax/tree/main/crates/waremax-config) | Configuration parsing |
+| [waremax-entities](https://github.com/darg-labs/waremax/tree/main/crates/waremax-entities) | Simulation entities |
+| [waremax-policies](https://github.com/darg-labs/waremax/tree/main/crates/waremax-policies) | Decision policies |
+| [waremax-metrics](https://github.com/darg-labs/waremax/tree/main/crates/waremax-metrics) | Metrics collection |
 
 ### Contributing
 

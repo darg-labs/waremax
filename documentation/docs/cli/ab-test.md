@@ -4,8 +4,8 @@
     The numbers in the example outputs and scenarios on this page show the format;
     they are not measured results. Measured results, with the files and commands
     behind them, are in
-    [`CLAIMS.md`](https://github.com/governor-labs/waremax/blob/main/CLAIMS.md) and
-    [`docs/baselines.md`](https://github.com/governor-labs/waremax/blob/main/docs/baselines.md).
+    [`CLAIMS.md`](https://github.com/darg-labs/waremax/blob/main/CLAIMS.md) and
+    [`docs/baselines.md`](https://github.com/darg-labs/waremax/blob/main/docs/baselines.md).
 
 Run A/B test with statistical significance testing.
 

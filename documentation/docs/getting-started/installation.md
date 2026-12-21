@@ -23,7 +23,7 @@ Clone the repository and build with Cargo:
 
 ```bash
 # Clone the repository
-git clone https://github.com/governor-labs/waremax.git
+git clone https://github.com/darg-labs/waremax.git
 cd waremax
 
 # Build in release mode

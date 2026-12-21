@@ -22,7 +22,7 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/governor-labs/waremax"
+repository = "https://github.com/darg-labs/waremax"
 # Verified in CI (the msrv job runs `cargo check` on this toolchain).
 rust-version = "1.89"
 

@@ -170,4 +170,4 @@ sim, testing, analysis). There is no corresponding git tag.
 - Metrics export in multiple formats
 - Web-based UI for visualization
 
-[Unreleased]: https://github.com/governor-labs/waremax/commits/main
+[Unreleased]: https://github.com/darg-labs/waremax/commits/main

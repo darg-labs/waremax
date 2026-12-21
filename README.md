@@ -13,7 +13,7 @@
 [Roadmap](ROADMAP.md) ·
 [Contributing](#contributing) ·
 [Discussions](https://github.com/orgs/darg-labs/discussions) ·
-[Documentation](https://docs.skelfresearch.com/waremax/)
+[Documentation](https://darg-labs.github.io/waremax/)
 
 **At a glance**
 
@@ -320,7 +320,7 @@ Each crate has its own `README.md` with API entry points; see [Concepts](#concep
 | [`integrations/`](integrations) | LLM-agent adapters (experimental): OpenEnv MCP server, TRL `environment_factory`, and the LLM baseline harness |
 | [`examples/`](examples) | `python/quickstart.py` (the README quickstart, run by CI) and a sample scenario YAML |
 | [`docs/`](docs) | **canonical** research and contract docs: environment contract, baselines, headroom, LLM agents, Research-v0, simulator design |
-| [`documentation/`](documentation) | the MkDocs user-guide site for the simulator and CLI; its example outputs are illustrative, and where it and `docs/` differ, `docs/` is authoritative |
+| [`documentation/`](documentation) | the MkDocs user-guide site for the simulator and CLI, published at <https://darg-labs.github.io/waremax/> by the `docs` workflow; its example outputs are illustrative, and where it and `docs/` differ, `docs/` is authoritative |
 | [`apps/`](apps) | `frontend`: an Astro/Vue web front end for the API server |
 | [`docker/`](docker) | Dockerfile for the API server and CapRover definitions for the API and front end |
 | [`scripts/`](scripts) | `deploy.sh` (CapRover deploy) and `publish-crates.sh` (crates.io publishing with checks; maintainers only) |
@@ -457,7 +457,7 @@ Start with `routed` (per-decision controllable cost, the default). `attribution`
 - [Simulation model](docs/simulation-model.md)
 - [Dispatching policies](docs/dispatching-policies.md)
 - [Roadmap](ROADMAP.md) (issue-backed) and the [simulator feature plan](docs/roadmap.md)
-- [Documentation](https://docs.skelfresearch.com/waremax/)
+- [Documentation](https://darg-labs.github.io/waremax/)
 
 ## Citation
 
@@ -496,7 +496,7 @@ MIT. See [LICENSE](LICENSE). © the Darg Labs contributors.
 
 <sub>Keywords: warehouse robotics, robotic mobile fulfillment system, RMFS, AMR, autonomous mobile robot, discrete-event simulation, DES, reinforcement learning benchmark, Gymnasium environment, MaskablePPO, LLM agents, tool use, OpenEnv, dispatching, task allocation, Kiva, fleet sizing, throughput, p95 lateness, Rust, PyO3.</sub>
 
-[Documentation](https://docs.skelfresearch.com/waremax/)
+[Documentation](https://darg-labs.github.io/waremax/)
 
 ---
 

@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The user guide in `documentation/` is published at
+  https://darg-labs.github.io/waremax/ by `.github/workflows/docs.yml`, which
+  builds it with `mkdocs build --strict` (pinned in
+  `documentation/requirements.txt`) on every push and pull request and
+  deploys it from `main`. Its nav now points at the pages that exist.
 - The first LLM agent on Research-v0: Qwen2.5-3B-Instruct (Q4_K_M) through
   the research harness with schema-constrained JSON actions, 30 episodes,
   with its experiment results shown and withheld (the control). Reward

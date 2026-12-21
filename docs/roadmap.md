@@ -2,6 +2,8 @@
 
 This roadmap outlines a phased delivery plan for Waremax, from minimal viable simulator to advanced distributed capabilities.
 
+> The issue-backed plan (Now, Next, Later) is in [`ROADMAP.md`](../ROADMAP.md) and on the [Darg Labs roadmap board](https://github.com/orgs/darg-labs/projects/1). This page is the original feature plan for the simulator; its checkboxes are being brought up to date in [#39](https://github.com/darg-labs/waremax/issues/39).
+
 ## Technology Foundation
 
 All versions build on the core technology stack:

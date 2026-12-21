@@ -279,6 +279,7 @@ waremax compare scenario.yaml \
 | [`.github/`](.github) | CI workflow (`ci.yml`) and Dependabot configuration |
 | [`CLAIMS.md`](CLAIMS.md) | the claim ledger: every number in this README and `docs/` → evidence file → command → commit → hardware |
 | [`CHANGELOG.md`](CHANGELOG.md) | changes, newest first |
+| [`ROADMAP.md`](ROADMAP.md) | the issue-backed plan: Now, Next, Later |
 | [`Cargo.toml`](Cargo.toml), [`Cargo.lock`](Cargo.lock) | workspace manifest and locked Rust dependencies |
 | [`rust-toolchain.toml`](rust-toolchain.toml) | the Rust version CI builds and tests with (1.100.1); the MSRV is 1.89 |
 | [`LICENSE`](LICENSE), [`CITATION.cff`](CITATION.cff), [`SECURITY.md`](SECURITY.md), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | MIT licence, citation metadata, security policy, contribution guide, code of conduct |
@@ -430,7 +431,7 @@ Start with `routed` (per-decision controllable cost, the default). `attribution`
 - [System architecture](docs/system-architecture.md)
 - [Simulation model](docs/simulation-model.md)
 - [Dispatching policies](docs/dispatching-policies.md)
-- [Roadmap](docs/roadmap.md)
+- [Roadmap](ROADMAP.md) (issue-backed) and the [simulator feature plan](docs/roadmap.md)
 - [Documentation](https://docs.skelfresearch.com/waremax/)
 
 ## Citation
@@ -449,7 +450,11 @@ If you use WareMax in your research, please cite it (see also [`CITATION.cff`](C
 
 ## Contributing
 
-Contributions are welcome: bug reports, scenarios, heuristic baselines, reward modes, RL algorithms and LLM-agent harnesses. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately via [GitHub](https://github.com/darg-labs/waremax/security/advisories/new) (see [SECURITY.md](SECURITY.md)).
+Contributions are welcome: bug reports, scenarios, heuristic baselines, reward modes, RL algorithms and LLM-agent harnesses. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+- **What's planned:** [ROADMAP.md](ROADMAP.md) (Now, Next, Later), and the org-wide [Darg Labs roadmap board](https://github.com/orgs/darg-labs/projects/1).
+- **Where to start:** [good first issues](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22good+first+issue%22), small and with pointers. Comment on an issue to claim it.
+- **Research collaborators are welcome:** the open learned-baseline and Research-v0 questions are labelled [`research`](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3Aresearch). Report security issues privately via [GitHub](https://github.com/darg-labs/waremax/security/advisories/new) (see [SECURITY.md](SECURITY.md)).
 
 ```bash
 cargo test --workspace                                    # Rust unit and determinism tests

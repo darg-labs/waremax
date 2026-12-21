@@ -2,6 +2,37 @@
 
 Thank you for your interest in contributing to Waremax! This document provides guidelines and information for contributors.
 
+## Start here
+
+- **Find an issue.** The plan is in [ROADMAP.md](ROADMAP.md) (Now, Next, Later), and every item on it is an issue on the [Darg Labs roadmap board](https://github.com/orgs/darg-labs/projects/1). [Good first issues](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22good+first+issue%22) are small and come with pointers; [help wanted](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22help+wanted%22) issues are larger. Sizes: S is under two hours, M about a day, L several days.
+- **Claim it.** Comment on the issue to say you are taking it; a maintainer will assign it to you. If you stop, say so, so someone else can pick it up. For a substantial change with no issue, open one first so we can agree on direction.
+- **Set up and run the tests** (Rust 1.89+ and Python 3.10–3.13; use a virtual environment):
+
+```bash
+git clone https://github.com/darg-labs/waremax.git && cd waremax
+pip install -e "./crates/waremax-gym[test]"
+cargo test --workspace && pytest crates/waremax-gym/python/tests
+```
+
+The fuller setup, including clippy, the LLM-agent integrations and the quickstart check, is under [Development Setup](#development-setup).
+
+## The quality bar
+
+WareMax is a benchmark, so its numbers have to be checkable by anyone. Pull requests are reviewed against these rules:
+
+- **Receipts.** Every number in the README or `docs/` comes from a committed file under `crates/waremax-gym/python/results/` (CSV, JSON or Markdown summary). Large artefacts such as model checkpoints are recorded by SHA256 and location, not committed.
+- **A CLAIMS row for every number.** Add or update the row in [CLAIMS.md](CLAIMS.md): claim, evidence file, command, commit and hardware. [`test_claims.py`](crates/waremax-gym/python/tests/test_claims.py) recomputes many of them in CI.
+- **Sealed seeds are never used for selection.** Benchmark seeds (1000–1029) are for reporting only. Choose scenarios, hyperparameters, heuristics' parameters and checkpoints on selection seeds, never on benchmark seeds; Research-v0's sealed (7000–7999) and held-out (8000–8999) seeds are read only by its verifier. [`test_seed_split.py`](crates/waremax-gym/python/tests/test_seed_split.py) and `test_research.py` enforce this; don't weaken them. The full split is in [`docs/baselines.md`](docs/baselines.md#seed-split).
+- **Controls next to every win.** Report masked-random and the best heuristic on the same seeds, paired by seed, with 95% confidence intervals.
+- **Keep "What doesn't work yet" honest.** If your change finds a limit, a failure or a comparison that isn't like-for-like, add it to that section of the README. Negative results are welcome.
+
+## Pull requests in short
+
+- Keep them small: one logical change per pull request.
+- CI must be green (fmt, clippy, Rust tests, the Gymnasium job on Python 3.10–3.13, the integration tests and the frontend builds).
+- Link the issue (`Fixes #N`) and fill in the pull request checklist.
+- There is no CLA and no DCO sign-off; contributions are licensed under the repository's MIT licence (see [License](#license)).
+
 ## Code of Conduct
 
 By participating in this project, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md).

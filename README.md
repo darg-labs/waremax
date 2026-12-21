@@ -473,8 +473,8 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 
-A public release from [Skelf Labs](https://github.com/skelf-labs), an open-research AI lab based in Scotland.
+A public release from [Darg Labs](https://github.com/darg-labs), an open-research lab for physical and industrial AI in Scotland, UK, and a sibling of [Skelf Labs](https://github.com/skelf-labs).
 
 [Documentation](https://docs.skelfresearch.com/waremax/)
 
-<sub>Released under MIT. © the Skelf Labs contributors.</sub>
+<sub>Released under MIT. © the Darg Labs contributors.</sub>

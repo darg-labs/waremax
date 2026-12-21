@@ -317,4 +317,4 @@ policies:
 
 - [Policy Concepts](../../concepts/policies/index.md)
 - [Policy Configuration](../../configuration/policies.md)
-- [API: waremax-policies](https://github.com/skelf-labs/waremax/tree/main/crates/waremax-policies)
+- [API: waremax-policies](https://github.com/governor-labs/waremax/tree/main/crates/waremax-policies)

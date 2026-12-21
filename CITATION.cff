@@ -9,8 +9,8 @@ abstract: >-
   experimental tool interface for LLM agents.
 authors:
   - name: "Skelf Labs"
-repository-code: "https://github.com/skelf-labs/waremax"
-url: "https://github.com/skelf-labs/waremax"
+repository-code: "https://github.com/governor-labs/waremax"
+url: "https://github.com/governor-labs/waremax"
 license: MIT
 keywords:
   - reinforcement learning

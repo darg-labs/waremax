@@ -60,7 +60,7 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement privately through
-[GitHub private reporting](https://github.com/skelf-labs/waremax/security/advisories/new)
+[GitHub private reporting](https://github.com/governor-labs/waremax/security/advisories/new)
 on this repository, or by contacting the maintainers on GitHub.
 All complaints will be reviewed and investigated promptly and fairly.
 

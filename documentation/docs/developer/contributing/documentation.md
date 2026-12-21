@@ -406,10 +406,15 @@ pub fn function(arg1: Type, arg2: Type) -> Result<T, E> {
 ### MkDocs
 
 ```bash
+pip install -r documentation/requirements.txt  # the pinned versions CI uses
 cd documentation
-mkdocs serve  # Local preview
-mkdocs build  # Build static site
+mkdocs serve           # Local preview
+mkdocs build --strict  # Build static site; fails on a broken nav entry or link, as in CI
 ```
+
+The [`docs` workflow](https://github.com/darg-labs/waremax/blob/main/.github/workflows/docs.yml)
+builds the site with `--strict` on every pull request and, on `main`, deploys it to
+<https://darg-labs.github.io/waremax/>.
 
 ### Rustdoc
 

@@ -1,0 +1,9 @@
+# MkDocs and plugins for the user guide in documentation/, pinned so that CI
+# (.github/workflows/docs.yml) builds the same site as a local
+# `mkdocs build --strict -f documentation/mkdocs.yml`.
+mkdocs==1.6.1
+mkdocs-material==9.8.3
+mkdocs-material-extensions==1.3.1
+pymdown-extensions==14.0.1
+markdown==3.11.4
+pygments==2.21.0

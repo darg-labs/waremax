@@ -71,3 +71,7 @@ perf.data*
 # Compiled extension placed in the source tree by `maturin develop`
 crates/waremax-gym/python/waremax_gym/*.so
 crates/waremax-gym/python/waremax_gym/*.pyd
+
+# MkDocs build output (mkdocs build -f documentation/mkdocs.yml)
+/site/
+/documentation/site/

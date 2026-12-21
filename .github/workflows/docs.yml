@@ -1,0 +1,58 @@
+name: docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One Pages deployment at a time; never cancel one that is in progress.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Builds the MkDocs user guide in documentation/ on every push and pull
+  # request; --strict fails the build on a broken nav entry or link. On pushes
+  # to main the site is also uploaded as the GitHub Pages artifact that the
+  # `deploy` job publishes to https://darg-labs.github.io/waremax/.
+  build:
+    name: mkdocs build --strict
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: install MkDocs (pinned)
+        run: pip install -r documentation/requirements.txt
+      - name: mkdocs build --strict
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+        run: mkdocs build --strict -f documentation/mkdocs.yml -d "$GITHUB_WORKSPACE/site"
+      - name: upload Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  # Publishes to GitHub Pages, from main only. Pages is enabled with
+  # Settings -> Pages -> Source: GitHub Actions.
+  deploy:
+    name: deploy to GitHub Pages
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

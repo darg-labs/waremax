@@ -1,7 +1,7 @@
 site_name: Waremax Documentation
 site_description: Warehouse Robot Simulation Framework - Planning and optimization for multi-robot warehouse operations
 site_author: the Darg Labs contributors
-site_url: https://docs.skelfresearch.com/waremax/
+site_url: https://darg-labs.github.io/waremax/
 
 repo_name: darg-labs/waremax
 edit_uri: edit/main/documentation/docs/
@@ -57,6 +57,10 @@ extra:
       link: https://github.com/darg-labs/waremax
   generator: false
 
+# Snippets appended to every page, not pages of their own.
+exclude_docs: |
+  includes/
+
 plugins:
   - search:
       lang: en
@@ -91,11 +95,15 @@ markdown_extensions:
   - pymdownx.keys
   - pymdownx.magiclink:
       repo_url_shorthand: true
-      user: waremax
+      user: darg-labs
       repo: waremax
   - pymdownx.mark
   - pymdownx.smartsymbols
   - pymdownx.snippets:
+      # Relative to the working directory: the first entry when building from
+      # the repository root (as CI does), the second from documentation/.
+      base_path: [documentation/docs, docs]
+      check_paths: true
       auto_append:
         - includes/abbreviations.md
   - pymdownx.superfences:
@@ -196,55 +204,41 @@ nav:
       - concepts/metrics/index.md
       - Key Performance Indicators: concepts/metrics/kpis.md
       - Time Series Data: concepts/metrics/timeseries.md
-      - Congestion Hotspots: concepts/metrics/congestion.md
+      - Congestion Hotspots: concepts/metrics/congestion-metrics.md
       - Root Cause Analysis: concepts/metrics/rca.md
 
   - Tutorials:
     - tutorials/index.md
     - Basic Workflows:
-      - tutorials/basic/running-first-sim.md
+      - tutorials/basic/first-simulation.md
       - tutorials/basic/creating-scenarios.md
       - tutorials/basic/analyzing-results.md
     - Configuration Deep Dives:
-      - tutorials/config/custom-map.md
+      - tutorials/config/custom-maps.md
       - tutorials/config/tuning-policies.md
-      - tutorials/config/battery-scenarios.md
+      - tutorials/config/battery-management.md
     - Testing & Benchmarking:
       - tutorials/testing/parameter-sweeps.md
-      - tutorials/testing/ab-testing-guide.md
-      - tutorials/testing/benchmark-suite.md
-      - tutorials/testing/regression-detection.md
+      - tutorials/testing/ab-testing.md
+      - tutorials/testing/benchmarking.md
     - Advanced Analysis:
-      - tutorials/analysis/rca-walkthrough.md
-      - tutorials/analysis/bottleneck-identification.md
+      - tutorials/analysis/root-cause-analysis.md
+      - tutorials/analysis/finding-bottlenecks.md
       - tutorials/analysis/capacity-planning.md
 
   - Developer Guide:
     - developer/index.md
     - Architecture:
       - developer/architecture/overview.md
-      - developer/architecture/crate-structure.md
+      - developer/architecture/crates.md
       - developer/architecture/data-flow.md
     - Extending Waremax:
       - developer/extending/custom-policies.md
       - developer/extending/custom-distributions.md
-      - developer/extending/new-entity-types.md
-    - API Reference:
-      - developer/api/index.md
-      - waremax-core: developer/api/core.md
-      - waremax-map: developer/api/map.md
-      - waremax-storage: developer/api/storage.md
-      - waremax-entities: developer/api/entities.md
-      - waremax-policies: developer/api/policies.md
-      - waremax-config: developer/api/config.md
-      - waremax-metrics: developer/api/metrics.md
-      - waremax-sim: developer/api/sim.md
-      - waremax-testing: developer/api/testing.md
-      - waremax-analysis: developer/api/analysis.md
+      - developer/extending/custom-entities.md
     - Contributing:
-      - developer/contributing/index.md
       - developer/contributing/code-style.md
-      - developer/contributing/testing-guidelines.md
+      - developer/contributing/testing.md
       - developer/contributing/documentation.md
 
   - Examples:

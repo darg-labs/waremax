@@ -36,4 +36,4 @@ for r in results {
 ## See also
 
 - [`waremax-rl`](../waremax-rl/) — uses `build_world_from_config` on its worker thread.
-- [WareMax README — RL Quickstart](../../README.md#reinforcement-learning-quickstart) — the Python `experiments.py` is the cross-language analog.
+- [WareMax README — RL Quickstart](../../README.md#quickstart) — the Python `experiments.py` is the cross-language analog.

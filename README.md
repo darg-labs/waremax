@@ -1,6 +1,4 @@
-<div align="center">
-
-# WareMax
+<p align="center"><img src="docs/assets/banner.svg" alt="A deterministic warehouse simulator and reinforcement-learning benchmark for robot dispatching, from Darg Labs. Robots move along the aisles between racks of pods to pick stations, and faint rollouts branch from a snapshot at a decision." width="100%"></p>
 
 **Train and compare robot-dispatching policies in a simulated warehouse that replays bit-for-bit from a seed, with baselines that show how much room is left above the best hand-written rule.**
 
@@ -8,23 +6,86 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg?style=flat-square)](Cargo.toml)
 [![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-3776ab.svg?style=flat-square)](.github/workflows/ci.yml)
-[![Gymnasium](https://img.shields.io/badge/gymnasium-Waremax%2F*--v1-9cf.svg?style=flat-square)](docs/environment.md)
-[![Status](https://img.shields.io/badge/status-research-yellow.svg?style=flat-square)](#research)
 
 [Quickstart](#quickstart) ·
-[Environment](docs/environment.md) ·
-[Baselines](docs/baselines.md) ·
-[LLM agents](docs/llm-agents.md) ·
-[Research-v0](docs/research-env.md) ·
-[Research](#research) ·
-[Documentation](https://docs.skelfresearch.com/waremax/) ·
-[Cite](#citation)
+[Results](#results-at-a-glance) ·
+[What doesn't work yet](#what-doesnt-work-yet) ·
+[Roadmap](ROADMAP.md) ·
+[Contributing](#contributing) ·
+[Discussions](https://github.com/orgs/darg-labs/discussions) ·
+[Documentation](https://docs.skelfresearch.com/waremax/)
 
-</div>
+**At a glance**
 
----
+- **What it is:** a deterministic discrete-event simulator of a robotic mobile fulfillment system (RMFS), released as Gymnasium environments `Waremax/<Scenario>-v1` for one decision: *which robot serves which pick task*.
+- **Who it is for:** researchers in reinforcement learning, operations and LLM agents who want a dispatching benchmark with random, heuristic and search-based baselines already run.
+- **What is measured:** service level (on-time orders ÷ orders completed or overdue at the end of the shift), mean ± 95% CI over 30 sealed benchmark seeds. Every number in this README is in the [claim ledger](CLAIMS.md).
+- **Honest limits:** learned agents stay below the best heuristic, the rollout reference is not the optimum, and the v0 scenarios do not separate good from random dispatching. See [What doesn't work yet](#what-doesnt-work-yet).
 
-**Headline result.** On `Waremax/MixedFleetTight-v1`, a one-step rollout over the simulator's own snapshots, averaging over sampled futures rather than reading the true one, reaches **84.8 ± 2.4%** service level, against 75.5 ± 3.7% for the best heuristic (`auction`) and 42.2 ± 3.7% for masked-random: +9.3 ± 2.7 points over `auction`, paired over the 30 benchmark seeds. A short PPO run reaches 59.5 ± 3.9%. The rollout is a reference, not the optimum. Receipt: [`baselines_v1.md`](crates/waremax-gym/python/results/baselines_v1.md) (raw rows in [`baselines_v1.csv`](crates/waremax-gym/python/results/baselines_v1.csv)); every number in this README is in the [claim ledger](CLAIMS.md).
+> **Headline result.** On `Waremax/MixedFleetTight-v1`, a one-step rollout over the simulator's own snapshots, averaging over sampled futures rather than reading the true one, reaches **84.8 ± 2.4%** service level, against 75.5 ± 3.7% for the best heuristic (`auction`) and 42.2 ± 3.7% for masked-random: +9.3 ± 2.7 points over `auction`, paired over the 30 benchmark seeds. A short PPO run reaches 59.5 ± 3.9%. The rollout is a reference, not the optimum. Receipt: [`baselines_v1.md`](crates/waremax-gym/python/results/baselines_v1.md) (raw rows in [`baselines_v1.csv`](crates/waremax-gym/python/results/baselines_v1.csv)); every number in this README is in the [claim ledger](CLAIMS.md).
+
+## Quickstart
+
+Building the Python package compiles the Rust extension, so you need a [Rust toolchain](https://rustup.rs) (1.89 or newer; with rustup, the version CI uses, 1.100.1, is picked up from [`rust-toolchain.toml`](rust-toolchain.toml)) and Python 3.10–3.13. To install the exact Python versions CI tests with, add `-c crates/waremax-gym/requirements/ci.txt` to `pip install`. Then, in a fresh virtual environment (`python -m venv .venv && . .venv/bin/activate`):
+
+```bash
+git clone https://github.com/darg-labs/waremax.git && cd waremax
+pip install ./crates/waremax-gym          # builds the extension with maturin; installs gymnasium and numpy
+python examples/python/quickstart.py      # one episode, masked-random then round_robin
+```
+
+<details>
+<summary>What the quickstart runs, and its output</summary>
+
+A complete episode with a masked-random policy, then the same seed under a built-in heuristic ([`examples/python/quickstart.py`](examples/python/quickstart.py); CI runs this file and checks that it matches the block below):
+
+```python
+import json
+
+import gymnasium as gym
+import numpy as np
+
+import waremax_gym  # registers the Waremax/* environment IDs
+
+env = gym.make("Waremax/StandardTight-v0")  # reward_mode="routed" by default
+rng = np.random.default_rng(0)
+
+obs, info = env.reset(seed=1000)
+episode_return, decisions = 0.0, 0
+terminated = truncated = False
+while not (terminated or truncated):
+    # Only rows flagged in the mask are real candidate robots.
+    valid_actions = np.flatnonzero(obs["action_mask"])
+    action = int(rng.choice(valid_actions))  # a masked-random policy
+    obs, reward, terminated, truncated, info = env.step(action)
+    episode_return += reward
+    decisions += 1
+
+# The final step's info carries the end-of-shift KPIs.
+print(f"{decisions} decisions over {info['sim_time_s']:.0f} simulated seconds, "
+      f"return {episode_return:.2f}")
+print(f"masked-random: on-time {info['on_time_rate']:.1%}, "
+      f"service level {info['service_level']:.1%}, "
+      f"{info['orders_completed']} orders completed")
+
+# The same scenario and seed under a built-in heuristic, for comparison.
+report = json.loads(waremax_gym.run_baseline(
+    "round_robin", seed=1000, **waremax_gym.scenario_kwargs("StandardTight")))
+print(f"round_robin:   on-time {1 - report['sla']['sla_miss_rate']:.1%}, "
+      f"{report['orders_completed']} orders completed")
+```
+
+Output:
+
+```
+66 decisions over 900 simulated seconds, return 12.81
+masked-random: on-time 100.0%, service level 100.0%, 13 orders completed
+round_robin:   on-time 100.0%, 13 orders completed
+```
+
+</details>
+
+The episode ends with `terminated=True` when the simulated shift is over; `truncated` is always `False` (there is no step limit). Each step is one dispatch decision, and decisions are irregularly spaced in simulated time. See [variable time and discounting](docs/environment.md#variable-time-between-decisions-and-discounting).
 
 ## What is WareMax?
 
@@ -73,64 +134,7 @@ Service level (%), mean ± 95% CI over 30 seeds. Produced by [`benchmark.py`](cr
 
 </details>
 
-## Quickstart
-
-Building the Python package compiles the Rust extension, so you need a [Rust toolchain](https://rustup.rs) (1.89 or newer; with rustup, the version CI uses, 1.100.1, is picked up from [`rust-toolchain.toml`](rust-toolchain.toml)) and Python 3.10–3.13. To install the exact Python versions CI tests with, add `-c crates/waremax-gym/requirements/ci.txt` to `pip install`.
-
-```bash
-git clone https://github.com/darg-labs/waremax.git
-cd waremax
-python -m venv .venv && . .venv/bin/activate
-pip install ./crates/waremax-gym          # builds the extension with maturin; installs gymnasium and numpy
-```
-
-A complete episode with a masked-random policy, then the same seed under a built-in heuristic ([`examples/python/quickstart.py`](examples/python/quickstart.py); CI runs this file and checks that it matches the block below):
-
-```python
-import json
-
-import gymnasium as gym
-import numpy as np
-
-import waremax_gym  # registers the Waremax/* environment IDs
-
-env = gym.make("Waremax/StandardTight-v0")  # reward_mode="routed" by default
-rng = np.random.default_rng(0)
-
-obs, info = env.reset(seed=1000)
-episode_return, decisions = 0.0, 0
-terminated = truncated = False
-while not (terminated or truncated):
-    # Only rows flagged in the mask are real candidate robots.
-    valid_actions = np.flatnonzero(obs["action_mask"])
-    action = int(rng.choice(valid_actions))  # a masked-random policy
-    obs, reward, terminated, truncated, info = env.step(action)
-    episode_return += reward
-    decisions += 1
-
-# The final step's info carries the end-of-shift KPIs.
-print(f"{decisions} decisions over {info['sim_time_s']:.0f} simulated seconds, "
-      f"return {episode_return:.2f}")
-print(f"masked-random: on-time {info['on_time_rate']:.1%}, "
-      f"service level {info['service_level']:.1%}, "
-      f"{info['orders_completed']} orders completed")
-
-# The same scenario and seed under a built-in heuristic, for comparison.
-report = json.loads(waremax_gym.run_baseline(
-    "round_robin", seed=1000, **waremax_gym.scenario_kwargs("StandardTight")))
-print(f"round_robin:   on-time {1 - report['sla']['sla_miss_rate']:.1%}, "
-      f"{report['orders_completed']} orders completed")
-```
-
-Output:
-
-```
-66 decisions over 900 simulated seconds, return 12.81
-masked-random: on-time 100.0%, service level 100.0%, 13 orders completed
-round_robin:   on-time 100.0%, 13 orders completed
-```
-
-The episode ends with `terminated=True` when the simulated shift is over; `truncated` is always `False` (there is no step limit). Each step is one dispatch decision, and decisions are irregularly spaced in simulated time. See [variable time and discounting](docs/environment.md#variable-time-between-decisions-and-discounting).
+## Using the benchmark
 
 ### Environments
 
@@ -203,7 +207,13 @@ python crates/waremax-gym/python/experiments.py --train-seeds 3 --eval-seeds 8 -
 
 ## Research-v0: claims checked on sealed seeds (experimental)
 
-`Waremax/Research-v0` is an environment where the agent's output is a **claim**, and the world checks it. Each episode poses one research question about a `-v1` scenario, such as "find a dispatch policy that beats `auction` on MixedFleetTight-v1" or "is `nearest_robot` better than `auction` on MixedFleetUrgent-v1?". The agent spends a budget of 40 simulated shifts on **selection seeds** (2000–2999), trying named heuristics or a weighted scoring rule over travel time, distance, robot speed, due-time urgency and workload. It then submits a policy and a claim (a direction and a 95% interval for the effect, in service-level points). The world runs the policy, the reference and the controls (`auction`, masked-random) on 30 **sealed seeds** (drawn from 7000–7999 at submission; tests check that no experiment can reach them), and scores the claim from the paired difference and its 95% interval: confirmed +1, overclaim −2, inconclusive 0, plus the policy's sealed gain for search questions. It is a Gymnasium env (`gym.make("Waremax/Research-v0")`, `Dict` action and text-plus-numbers observation) and a set of text tools (`waremax_gym.ResearchSession`) that the [LLM harness](integrations/llm_baseline/waremax_llm_research.py) can drive. One episode costs about 11–17 CPU seconds.
+`Waremax/Research-v0` is an environment where the agent's output is a **claim**, and the world checks it. Each episode poses one research question about a `-v1` scenario, such as "find a dispatch policy that beats `auction` on MixedFleetTight-v1" or "is `nearest_robot` better than `auction` on MixedFleetUrgent-v1?". The agent spends a budget of 40 simulated shifts on **selection seeds** (2000–2999), trying named heuristics or a weighted scoring rule over travel time, distance, robot speed, due-time urgency and workload.
+
+It then submits a policy and a claim (a direction and a 95% interval for the effect, in service-level points).
+
+The world runs the policy, the reference and the controls (`auction`, masked-random) on 30 **sealed seeds** (drawn from 7000–7999 at submission; tests check that no experiment can reach them), and scores the claim from the paired difference and its 95% interval: confirmed +1, overclaim −2, inconclusive 0, plus the policy's sealed gain for search questions.
+
+It is a Gymnasium env (`gym.make("Waremax/Research-v0")`, `Dict` action and text-plus-numbers observation) and a set of text tools (`waremax_gym.ResearchSession`) that the [LLM harness](integrations/llm_baseline/waremax_llm_research.py) can drive. One episode costs about 11–17 CPU seconds.
 
 Scripted baselines over 30 episodes (reward mean ± 95% CI; [`research_v0.csv`](crates/waremax-gym/python/results/research_v0.csv), [`research_v0.md`](crates/waremax-gym/python/results/research_v0.md)):
 
@@ -263,33 +273,12 @@ waremax compare scenario.yaml \
     --param policies.task_allocation=round_robin
 ```
 
-## Repository map
-
-| path | what it is |
-|---|---|
-| [`src/`](src) | the `waremax` CLI binary (simulation runs, sweeps, comparisons, A/B tests, reports) |
-| [`crates/`](crates) | the Cargo workspace: simulator crates, the RL control seam (`waremax-rl`), the REST/WebSocket API, and `waremax-gym` (PyO3 bindings, the `waremax_gym` Python package, benchmark, sweep and training scripts, tests, and `python/results/` with every committed result) |
-| [`integrations/`](integrations) | LLM-agent adapters (experimental): OpenEnv MCP server, TRL `environment_factory`, and the LLM baseline harness |
-| [`examples/`](examples) | `python/quickstart.py` (the README quickstart, run by CI) and a sample scenario YAML |
-| [`docs/`](docs) | **canonical** research and contract docs: environment contract, baselines, headroom, LLM agents, Research-v0, simulator design |
-| [`documentation/`](documentation) | the MkDocs user-guide site for the simulator and CLI; its example outputs are illustrative, and where it and `docs/` differ, `docs/` is authoritative |
-| [`apps/`](apps) | `frontend`: an Astro/Vue web front end for the API server |
-| [`docker/`](docker) | Dockerfile for the API server and CapRover definitions for the API and front end |
-| [`scripts/`](scripts) | `deploy.sh` (CapRover deploy) and `publish-crates.sh` (crates.io publishing with checks; maintainers only) |
-| [`.github/`](.github) | CI workflow (`ci.yml`) and Dependabot configuration |
-| [`CLAIMS.md`](CLAIMS.md) | the claim ledger: every number in this README and `docs/` → evidence file → command → commit → hardware |
-| [`CHANGELOG.md`](CHANGELOG.md) | changes, newest first |
-| [`ROADMAP.md`](ROADMAP.md) | the issue-backed plan: Now, Next, Later |
-| [`Cargo.toml`](Cargo.toml), [`Cargo.lock`](Cargo.lock) | workspace manifest and locked Rust dependencies |
-| [`rust-toolchain.toml`](rust-toolchain.toml) | the Rust version CI builds and tests with (1.100.1); the MSRV is 1.89 |
-| [`LICENSE`](LICENSE), [`CITATION.cff`](CITATION.cff), [`SECURITY.md`](SECURITY.md), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | MIT licence, citation metadata, security policy, contribution guide, code of conduct |
-| [`.gitignore`](.gitignore) | ignored build outputs and environments |
-
-Python dependency locks live in [`crates/waremax-gym/requirements/`](crates/waremax-gym/requirements): `ci.txt` (everything CI installs, Python 3.10–3.13) and `train.txt` (the CPU-only PPO stack).
-
 ## Architecture
 
 WareMax is a Cargo workspace of focused crates. Determinism is enforced uniformly across them: every randomized data structure is canonically iterated, every RNG is seeded.
+
+<details>
+<summary>Workspace layout</summary>
 
 ```
 waremax/
@@ -315,7 +304,38 @@ integrations/
     └── trl                     # TRL environment_factory adapter (experimental)
 ```
 
+</details>
+
 Each crate has its own `README.md` with API entry points; see [Concepts](#concepts) for the cross-cutting ideas.
+
+## Repository map
+
+<details>
+<summary>What each top-level path holds</summary>
+
+| path | what it is |
+|---|---|
+| [`src/`](src) | the `waremax` CLI binary (simulation runs, sweeps, comparisons, A/B tests, reports) |
+| [`crates/`](crates) | the Cargo workspace: simulator crates, the RL control seam (`waremax-rl`), the REST/WebSocket API, and `waremax-gym` (PyO3 bindings, the `waremax_gym` Python package, benchmark, sweep and training scripts, tests, and `python/results/` with every committed result) |
+| [`integrations/`](integrations) | LLM-agent adapters (experimental): OpenEnv MCP server, TRL `environment_factory`, and the LLM baseline harness |
+| [`examples/`](examples) | `python/quickstart.py` (the README quickstart, run by CI) and a sample scenario YAML |
+| [`docs/`](docs) | **canonical** research and contract docs: environment contract, baselines, headroom, LLM agents, Research-v0, simulator design |
+| [`documentation/`](documentation) | the MkDocs user-guide site for the simulator and CLI; its example outputs are illustrative, and where it and `docs/` differ, `docs/` is authoritative |
+| [`apps/`](apps) | `frontend`: an Astro/Vue web front end for the API server |
+| [`docker/`](docker) | Dockerfile for the API server and CapRover definitions for the API and front end |
+| [`scripts/`](scripts) | `deploy.sh` (CapRover deploy) and `publish-crates.sh` (crates.io publishing with checks; maintainers only) |
+| [`.github/`](.github) | CI workflow (`ci.yml`) and Dependabot configuration |
+| [`CLAIMS.md`](CLAIMS.md) | the claim ledger: every number in this README and `docs/` → evidence file → command → commit → hardware |
+| [`CHANGELOG.md`](CHANGELOG.md) | changes, newest first |
+| [`ROADMAP.md`](ROADMAP.md) | the issue-backed plan: Now, Next, Later |
+| [`Cargo.toml`](Cargo.toml), [`Cargo.lock`](Cargo.lock) | workspace manifest and locked Rust dependencies |
+| [`rust-toolchain.toml`](rust-toolchain.toml) | the Rust version CI builds and tests with (1.100.1); the MSRV is 1.89 |
+| [`LICENSE`](LICENSE), [`CITATION.cff`](CITATION.cff), [`SECURITY.md`](SECURITY.md), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | MIT licence, citation metadata, security policy, contribution guide, code of conduct |
+| [`.gitignore`](.gitignore) | ignored build outputs and environments |
+
+</details>
+
+Python dependency locks live in [`crates/waremax-gym/requirements/`](crates/waremax-gym/requirements): `ci.txt` (everything CI installs, Python 3.10–3.13) and `train.txt` (the CPU-only PPO stack).
 
 ## Concepts
 
@@ -339,6 +359,9 @@ WareMax is engineered for exact reproducibility. The core simulator is **single-
 ## Configuration
 
 Scenarios are YAML, parsed by `waremax-config`. A minimal example:
+
+<details>
+<summary>A minimal scenario (YAML)</summary>
 
 ```yaml
 seed: 12345
@@ -388,6 +411,8 @@ traffic:
   edge_capacity_default: 4
   congestion_weight: 0.0                   # > 0 enables occupancy-weighted routing
 ```
+
+</details>
 
 ## CLI reference
 
@@ -455,6 +480,8 @@ Contributions are welcome: bug reports, scenarios, heuristic baselines, reward m
 - **What's planned:** [ROADMAP.md](ROADMAP.md) (Now, Next, Later), and the org-wide [Darg Labs roadmap board](https://github.com/orgs/darg-labs/projects/1).
 - **Where to start:** [good first issues](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22good+first+issue%22), small and with pointers. Comment on an issue to claim it.
 - **Research collaborators are welcome:** the open learned-baseline and Research-v0 questions are labelled [`research`](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3Aresearch). Report security issues privately via [GitHub](https://github.com/darg-labs/waremax/security/advisories/new) (see [SECURITY.md](SECURITY.md)).
+- **Pick a track:** the [contributor track threads](https://github.com/orgs/darg-labs/discussions/9) list open tickets by kind of work; WareMax tickets carry `track:` labels such as [benchmarks and data](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22track%3A+benchmarks-and-data%22), [robot learning](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22track%3A+robot-learning%22) and [fleets and operations](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22track%3A+fleets-and-ops%22).
+- **Questions and ideas:** [Discussions](https://github.com/orgs/darg-labs/discussions).
 
 ```bash
 cargo test --workspace                                    # Rust unit and determinism tests
@@ -465,16 +492,12 @@ Please open an issue before substantial changes so we can agree on direction.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
-
----
+MIT. See [LICENSE](LICENSE). © the Darg Labs contributors.
 
 <sub>Keywords: warehouse robotics, robotic mobile fulfillment system, RMFS, AMR, autonomous mobile robot, discrete-event simulation, DES, reinforcement learning benchmark, Gymnasium environment, MaskablePPO, LLM agents, tool use, OpenEnv, dispatching, task allocation, Kiva, fleet sizing, throughput, p95 lateness, Rust, PyO3.</sub>
 
----
-
-A public release from [Darg Labs](https://github.com/darg-labs), an open-research lab for physical and industrial AI in Scotland, UK, and a sibling of [Skelf Labs](https://github.com/skelf-labs).
-
 [Documentation](https://docs.skelfresearch.com/waremax/)
 
-<sub>Released under MIT. © the Darg Labs contributors.</sub>
+---
+
+<sub>A Darg Labs project · Scotland, UK · <a href="https://github.com/darg-labs">github.com/darg-labs</a></sub>

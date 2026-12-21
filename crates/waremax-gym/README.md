@@ -95,4 +95,4 @@ The Python `--check-determinism` mode asserts that `(seed, action script)` produ
 ## See also
 
 - [`waremax-rl`](../waremax-rl/) — the underlying Rust control seam.
-- [WareMax README — Reinforcement Learning Quickstart](../../README.md#reinforcement-learning-quickstart).
+- [WareMax README — Reinforcement Learning Quickstart](../../README.md#quickstart).

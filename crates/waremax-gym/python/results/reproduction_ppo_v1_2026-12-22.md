@@ -50,8 +50,10 @@ weights. It does not change when the file is re-saved, and it is the one to
 compare after re-training. `model_sha256` identifies the file itself. sb3
 stamps the zip entries with the time of saving, so every save gives a new value.
 
-**Where the model files are.** They are not in git and have not been
-published anywhere yet. Training is deterministic on this stack: re-training
+**Where the model files are.** They are not in git. They will be attached,
+with their manifests, to the [v0.2.0 release](https://github.com/darg-labs/waremax/releases/tag/v0.2.0) as release assets;
+compare a downloaded file's SHA256 with `model_sha256` in its manifest, then
+pass its directory to `--model-dir` (see below). Training is deterministic on this stack: re-training
 MixedFleetTightPeak seed 0 a second time gave the same `params_sha256` and
 the same 30 evaluation rows. So the command above reproduces the weights,
 which `params_sha256` lets anyone check. Whether it reproduces them on other

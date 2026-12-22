@@ -1,6 +1,8 @@
 # Changelog
 
-All notable changes to Waremax.
+All notable changes to Waremax. The authoritative, complete record is
+[`CHANGELOG.md`](https://github.com/darg-labs/waremax/blob/main/CHANGELOG.md)
+in the repository; this page summarises the first release.
 
 ---
 
@@ -91,7 +93,8 @@ All notable changes to Waremax.
 
 | Version | Date | Notes |
 |---------|------|-------|
-| 0.1.0 | TBD | Initial release |
+| 0.2.0 | 2026-12-22 | First tagged GitHub release; see `CHANGELOG.md` |
+| 0.1.0 | 2026-02-06 | Initial release, published to crates.io |
 
 ---
 

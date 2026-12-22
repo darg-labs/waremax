@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "waremax-gym"
-version = "0.1.0"
+version = "0.2.0"
 description = "Gymnasium environments and an LLM-agent tool interface over the WareMax deterministic warehouse simulator"
 readme = "README.md"
 license = "MIT"

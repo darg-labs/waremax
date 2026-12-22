@@ -323,7 +323,7 @@ All crates share the same version:
 ```toml
 # Cargo.toml
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 
 # Each crate
 [package]

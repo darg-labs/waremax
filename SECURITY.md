@@ -2,8 +2,10 @@
 
 ## Supported versions
 
-WareMax has no tagged releases yet. Security fixes land on the `main` branch;
-please reproduce issues against the latest `main` before reporting.
+Only the `main` branch and the latest
+[GitHub release](https://github.com/darg-labs/waremax/releases) are supported.
+Security fixes land on `main` first; please reproduce issues against the
+latest `main` before reporting.
 
 ## Reporting a vulnerability
 

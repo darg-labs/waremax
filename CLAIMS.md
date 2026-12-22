@@ -280,4 +280,5 @@ or `--jobs`.
   saved either; the v1 rows (A2, A8, B6, C10) were re-trained with saved models
   and manifests (E-ppo1r), and the re-trained models reproduce the committed
   rows for five of the six runs (A18). The re-trained model files themselves
-  are not published yet; the manifests record their SHA256.
+  are not in git; they will be attached to the
+  [v0.2.0 release](https://github.com/darg-labs/waremax/releases/tag/v0.2.0), and the manifests record their SHA256.

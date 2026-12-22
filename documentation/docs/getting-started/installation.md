@@ -41,7 +41,7 @@ After installation, verify Waremax is working:
 # Check version
 waremax --version
 
-# Should output: waremax 0.1.0
+# Should output: waremax 0.2.0
 
 # Run a quick demo
 waremax demo --duration 1

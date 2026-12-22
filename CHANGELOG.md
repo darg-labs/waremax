@@ -7,13 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+The first release tagged in git. The workspace and Python package versions
+move from 0.1.0 to 0.2.0 because 0.1.0 is already on crates.io (published
+2026-02-06 from an earlier tree). Nothing in 0.2.0 is published to crates.io
+or PyPI; build from source as the README describes.
+
 ### Added
-- A second reproduction receipt (`results/reproduction_2026-12-22.md`): both
+- The six re-trained v1 PPO models (MixedFleetTight and MixedFleetTightPeak,
+  training seeds 0–2) are attached to the GitHub release as assets, with
+  their JSON manifests; the SHA256 of each zip matches `model_sha256` in its
+  committed manifest.
+- A second reproduction receipt (`results/reproduction_2026-12-22.md`,
+  [#43](https://github.com/darg-labs/waremax/issues/43)): both
   v1 benchmark commands re-run in full from a fresh clone on a recorded
   machine (i9-12950HX), rollouts included. All 960 rows are identical to the
   committed CSVs except wall time; the rollout episodes took 4.9 hours of
   single-process time (12.5 in the committed run).
-- PPO models can be saved and re-evaluated: `train_ppo_v1.py --save-dir`
+- PPO models can be saved and re-evaluated
+  ([#42](https://github.com/darg-labs/waremax/issues/42)): `train_ppo_v1.py --save-dir`
   writes each model with a JSON manifest (SHA256 of the file and of the
   weights, `pip freeze`, Python, CPU, RAM and git commit; `model_store.py`),
   and `--eval-only` reloads the models, checks the digests and re-runs the
@@ -25,7 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   points paired, p = 0.32). `--eval-only` reproduces 180 of 180 rows with one
   torch thread; with four, 29 rows change.
 - The user guide in `documentation/` is published at
-  https://darg-labs.github.io/waremax/ by `.github/workflows/docs.yml`, which
+  https://darg-labs.github.io/waremax/
+  ([#40](https://github.com/darg-labs/waremax/issues/40)) by `.github/workflows/docs.yml`, which
   builds it with `mkdocs build --strict` (pinned in
   `documentation/requirements.txt`) on every push and pull request and
   deploys it from `main`. Its nav now points at the pages that exist.
@@ -140,6 +154,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reward modes, MaskablePPO training scripts and the committed experiment grid.
 
 ### Changed
+- `waremax --version` reports the crate version from `Cargo.toml` instead of a
+  hard-coded string (part of
+  [#61](https://github.com/darg-labs/waremax/issues/61)).
 - Resetting mid-episode no longer round-trips every remaining decision.
 - Building an RL env for a fleet larger than 64 robots raises instead of silently
   truncating the candidate list.
@@ -160,7 +177,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   were not affected.
 - Several `HashMap`-iteration-order dependencies in the simulator that made seeded
   runs irreproducible (inventory placement, heuristic tie-breaking).
-- Licence notices: MIT only, held by the Skelf Labs contributors.
+- Licence notices: MIT only, held by the Darg Labs contributors.
+
+### Security
+- OpenSSF Scorecard workflow (`.github/workflows/scorecard.yml`) that
+  publishes results to scorecard.dev and uploads SARIF to code scanning, and
+  a CodeQL workflow for Rust, Python, JavaScript/TypeScript and the workflows
+  themselves ([#26](https://github.com/darg-labs/waremax/issues/26)).
+- Every third-party GitHub Action is pinned to a full commit SHA with a
+  version comment; Dependabot keeps them current
+  ([#26](https://github.com/darg-labs/waremax/issues/26)).
 
 ## [0.1.0] - 2026-02-06
 
@@ -191,4 +217,6 @@ sim, testing, analysis). There is no corresponding git tag.
 - Metrics export in multiple formats
 - Web-based UI for visualization
 
-[Unreleased]: https://github.com/darg-labs/waremax/commits/main
+[Unreleased]: https://github.com/darg-labs/waremax/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/darg-labs/waremax/releases/tag/v0.2.0
+[0.1.0]: https://crates.io/crates/waremax-core/0.1.0

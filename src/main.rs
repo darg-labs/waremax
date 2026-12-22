@@ -11,7 +11,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 #[derive(Parser)]
 #[command(name = "waremax")]
 #[command(author = "Waremax Team")]
-#[command(version = "0.1.0")]
+#[command(version)]
 #[command(about = "Warehouse Robot Discrete-Event Simulation")]
 struct Cli {
     #[command(subcommand)]

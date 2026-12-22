@@ -2,6 +2,12 @@
 
 Thank you for your interest in contributing to Waremax! This document provides guidelines and information for contributors.
 
+## Where to start
+
+- **[Good first issues](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22good+first+issue%22)**: small, with exact file pointers and a checkable "Done when".
+- **By track**: every issue carries one `track:` label, so you can filter by the kind of work you like: [fleets and operations](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22track%3A+fleets-and-ops%22), [robot learning](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22track%3A+robot-learning%22), [robotics integration](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22track%3A+robotics-integration%22) (ROS 2, Nav2, Open-RMF), [benchmarks and data](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22track%3A+benchmarks-and-data%22) and [curation](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22track%3A+curation%22). The same labels are used across Darg Labs, so an [org-wide search](https://github.com/search?q=org%3Adarg-labs+is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22&type=issues) finds starting points in every project.
+- **Larger work**: [help wanted](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22help+wanted%22) issues, and the open questions labelled [`research`](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3Aresearch) and [`benchmark`](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3Abenchmark).
+
 ## Start here
 
 - **Find an issue.** The plan is in [ROADMAP.md](ROADMAP.md) (Now, Next, Later), and every item on it is an issue on the [Darg Labs roadmap board](https://github.com/orgs/darg-labs/projects/1). [Good first issues](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22good+first+issue%22) are small and come with pointers; [help wanted](https://github.com/darg-labs/waremax/issues?q=is%3Aopen+label%3A%22help+wanted%22) issues are larger. Sizes: S is under two hours, M about a day, L several days.

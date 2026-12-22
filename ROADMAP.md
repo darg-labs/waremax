@@ -15,6 +15,11 @@ Fix what is broken, back every number with a receipt, and make the benchmark eas
 - Make `waremax benchmark --suite` load the suite file it is given instead of silently using the defaults ([#38](https://github.com/darg-labs/waremax/issues/38)).
 - Bring the simulator feature checklist in [`docs/roadmap.md`](docs/roadmap.md) up to date with the code ([#39](https://github.com/darg-labs/waremax/issues/39)).
 - List WareMax on the Gymnasium third-party environments page ([#27](https://github.com/darg-labs/waremax/issues/27)) and in Awesome Discrete Event Simulation ([#28](https://github.com/darg-labs/waremax/issues/28)).
+- Fix the README's Simulator CLI examples, which the current CLI rejects, and test them in CI ([#56](https://github.com/darg-labs/waremax/issues/56)).
+- Give the router unit tests ([#57](https://github.com/darg-labs/waremax/issues/57)), keep A* optimal on express lanes and short edges ([#58](https://github.com/darg-labs/waremax/issues/58)), and make route-cache eviction deterministic ([#65](https://github.com/darg-labs/waremax/issues/65)).
+- Make the CLI safer and checked: `waremax ui` on loopback by default ([#59](https://github.com/darg-labs/waremax/issues/59)), `waremax sweep` rejecting bad values ([#60](https://github.com/darg-labs/waremax/issues/60)), and integration tests for the main subcommands ([#61](https://github.com/darg-labs/waremax/issues/61)).
+- Let people watch and reuse the environment: a text render mode ([#62](https://github.com/darg-labs/waremax/issues/62)) and a runnable snapshot and rollout example ([#63](https://github.com/darg-labs/waremax/issues/63)).
+- Reproduce the v1 heuristic baselines on another platform and commit the receipt ([#64](https://github.com/darg-labs/waremax/issues/64)).
 
 ## Next
 
@@ -29,7 +34,11 @@ Close the gap between learned agents and the rollout reference, and widen the ag
 - Extend the LLM operator baseline beyond the first 10 decisions of a shift ([#51](https://github.com/darg-labs/waremax/issues/51)).
 - Publish prebuilt `waremax-gym` wheels so `pip install` works without a Rust toolchain ([#22](https://github.com/darg-labs/waremax/issues/22)).
 - Run WareMax through verifiers ([#30](https://github.com/darg-labs/waremax/issues/30)) and Inspect AI ([#31](https://github.com/darg-labs/waremax/issues/31)).
-- Add cargo-deny and pip-audit to CI ([#25](https://github.com/darg-labs/waremax/issues/25)), and pin Actions to commit SHAs with an OpenSSF Scorecard workflow ([#26](https://github.com/darg-labs/waremax/issues/26)).
+- Add cargo-deny and pip-audit to CI ([#25](https://github.com/darg-labs/waremax/issues/25)).
+- Convert Nav2 occupancy-grid maps into WareMax map graphs, so teams can run the benchmark on their own floor plans ([#67](https://github.com/darg-labs/waremax/issues/67)).
+- Replay `waremax run --trace` output in Rerun or Foxglove ([#68](https://github.com/darg-labs/waremax/issues/68)).
+- Measure how often same-round reassignment drops a decision, and whether fixing it changes the baselines ([#72](https://github.com/darg-labs/waremax/issues/72)).
+- Benchmark a min-cost matching dispatcher, the classical batch-assignment baseline ([#73](https://github.com/darg-labs/waremax/issues/73)).
 
 ## Later
 
@@ -41,6 +50,10 @@ Harder evaluation: held-out settings, generated questions and learned research a
 - Study alternative confirmation rules for Research-v0 claims ([#55](https://github.com/darg-labs/waremax/issues/55)).
 - Write a tutorial: "Does your RL agent beat a heuristic?" on the v1 scenarios ([#24](https://github.com/darg-labs/waremax/issues/24)).
 - Add keywords, categories and the right links to the published crates' metadata ([#29](https://github.com/darg-labs/waremax/issues/29)).
+- Bridge WareMax to Open-RMF, so dispatch results can be executed by simulated ROS 2 fleets ([#66](https://github.com/darg-labs/waremax/issues/66)).
+- Add a per-robot multi-agent (PettingZoo) dispatching environment ([#69](https://github.com/darg-labs/waremax/issues/69)) and a batched native environment for faster training ([#70](https://github.com/darg-labs/waremax/issues/70)).
+- Import public RMFS layouts as scenarios, as material for held-out splits ([#71](https://github.com/darg-labs/waremax/issues/71)).
+- Check whether the heuristic ranking holds under other traffic models ([#74](https://github.com/darg-labs/waremax/issues/74)), and whether observation features saturate on larger layouts ([#75](https://github.com/darg-labs/waremax/issues/75)).
 
 ## Simulator feature plan
 

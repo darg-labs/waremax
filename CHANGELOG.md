@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- PPO models can be saved and re-evaluated: `train_ppo_v1.py --save-dir`
+  writes each model with a JSON manifest (SHA256 of the file and of the
+  weights, `pip freeze`, Python, CPU, RAM and git commit; `model_store.py`),
+  and `--eval-only` reloads the models, checks the digests and re-runs the
+  benchmark-seed evaluation. `train_ppo.py` and `experiments.py` gained
+  `--save-dir`. The v1 PPO runs were re-trained with it
+  (`results/reproduction_ppo_v1_2026-12-22.md`, manifests in
+  `results/ppo_v1_models/`): five of six models reproduce the committed rows
+  exactly; MixedFleetTightPeak seed 0 scores 30.3% against 32.8% (−2.5 ± 4.9
+  points paired, p = 0.32). `--eval-only` reproduces 180 of 180 rows with one
+  torch thread; with four, 29 rows change.
 - The user guide in `documentation/` is published at
   https://darg-labs.github.io/waremax/ by `.github/workflows/docs.yml`, which
   builds it with `mkdocs build --strict` (pinned in

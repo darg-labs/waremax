@@ -11,12 +11,10 @@ Fix what is broken, back every number with a receipt, and make the benchmark eas
 - Fix the LLM-agent interface on the v1 scenarios: OpenEnv `reset` rejects v1 names, and the MixedFleetUrgent briefing states the wrong due time ([#21](https://github.com/darg-labs/waremax/issues/21)).
 - Commit receipts for the three claims that have none (C11, L7, R21), or withdraw them ([#44](https://github.com/darg-labs/waremax/issues/44)).
 - Re-run the v1 rollout baselines on recorded hardware and commit the reproduction receipt ([#43](https://github.com/darg-labs/waremax/issues/43)).
-- Save PPO checkpoints with their SHA256, library versions and hardware, so PPO rows can be re-evaluated, not only re-trained ([#42](https://github.com/darg-labs/waremax/issues/42)).
 - Fill in the missing PPO rows for MixedFleetUrgent-v1 and the hard scenario MixedFleetTight30s-v1 ([#41](https://github.com/darg-labs/waremax/issues/41)).
 - Check determinism across platforms with macOS and Windows CI and a golden trajectory test ([#23](https://github.com/darg-labs/waremax/issues/23)).
 - Make `waremax benchmark --suite` load the suite file it is given instead of silently using the defaults ([#38](https://github.com/darg-labs/waremax/issues/38)).
 - Bring the simulator feature checklist in [`docs/roadmap.md`](docs/roadmap.md) up to date with the code ([#39](https://github.com/darg-labs/waremax/issues/39)).
-- Build the user guide in CI and deploy it to darg-labs.github.io/waremax with GitHub Pages ([#40](https://github.com/darg-labs/waremax/issues/40)).
 - List WareMax on the Gymnasium third-party environments page ([#27](https://github.com/darg-labs/waremax/issues/27)) and in Awesome Discrete Event Simulation ([#28](https://github.com/darg-labs/waremax/issues/28)).
 
 ## Next

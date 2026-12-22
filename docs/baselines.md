@@ -205,6 +205,28 @@ python crates/waremax-gym/python/train_ppo_v1.py --scenarios MixedFleetTight Mix
 python crates/waremax-gym/python/train_ppo_v1.py --summarize
 ```
 
+**Re-trained with saved models (2026-12-22).** The models of this run were
+not saved. The six runs were re-trained with `--save-dir`, which writes each
+model with a manifest: the SHA256 of the file and of the weights, `pip freeze`,
+Python, CPU and git commit. Five of the six re-trained models reproduce the
+rows above exactly. MixedFleetTightPeak training seed 0 does not: it scores
+30.3 ± 7.9 against 32.8 ± 7.8, −2.5 ± 4.9 points paired (p = 0.32). The
+original run recorded no library versions or hardware, so the cause is
+unknown. Both bullets above hold for the re-trained run as well. `--eval-only`
+reloads saved models and re-runs this evaluation; with one torch thread it
+reproduces all 180 rows. Receipt:
+[`reproduction_ppo_v1_2026-12-22.md`](../crates/waremax-gym/python/results/reproduction_ppo_v1_2026-12-22.md);
+manifests in [`results/ppo_v1_models/`](../crates/waremax-gym/python/results/ppo_v1_models).
+
+```bash
+python crates/waremax-gym/python/train_ppo_v1.py --scenarios MixedFleetTight MixedFleetTightPeak \
+    --timesteps 50000 --train-seeds 0 1 2 --jobs 3 --save-dir <models> \
+    --out crates/waremax-gym/python/results/ppo_v1_retrain.csv
+python crates/waremax-gym/python/train_ppo_v1.py \
+    --eval-only crates/waremax-gym/python/results/ppo_v1_models/*.json --model-dir <models> \
+    --out crates/waremax-gym/python/results/ppo_v1_retrain.csv
+```
+
 ## v0 baselines
 
 Results for the `Waremax/*-v0` environments. Their IDs, parameters and

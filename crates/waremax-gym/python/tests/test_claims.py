@@ -273,3 +273,30 @@ def test_llm_research_details():
                                         for c in ep["calls"])
     assert rejected_analyze == 129
     assert 155 < statistics.fmean(float(r["wall_s"]) for r in rs) < 165  # "about 160 s"
+
+
+def test_v1_ppo_retrain_against_committed():
+    """A18, B6b: the re-trained v1 PPO rows against the committed ones."""
+    from waremax_gym.stats import paired_test
+
+    key = ("scenario", "train_seed", "eval_seed")
+    old = {tuple(r[k] for k in key): r for r in rows("ppo_v1.csv")}
+    new = {tuple(r[k] for k in key): r for r in rows("ppo_v1_retrain.csv")}
+    assert old.keys() == new.keys() and len(old) == 180
+    cols = [c for c in rows("ppo_v1.csv")[0] if c != "train_wall_s"]
+    differ = {k[:2] for k in old if any(old[k][c] != new[k][c] for c in cols)}
+    assert differ == {("MixedFleetTightPeak", "0")}
+    assert sum(k[:2] in differ for k in old) == 30
+
+    def sl(table, sc, ts):
+        return [float(table[(sc, ts, str(s))]["service_level_pct"]) for s in range(1000, 1030)]
+
+    a, b = sl(old, "MixedFleetTightPeak", "0"), sl(new, "MixedFleetTightPeak", "0")
+    assert f"{mean_ci(a)[0]:.1f} ± {mean_ci(a)[1]:.1f}" == "32.8 ± 7.8"
+    assert f"{mean_ci(b)[0]:.1f} ± {mean_ci(b)[1]:.1f}" == "30.3 ± 7.9"
+    t = paired_test(b, a)
+    assert (f"{t['mean']:+.1f} ± {t['ci']:.1f}", f"{t['p']:.2f}") == ("-2.5 ± 4.9", "0.32")
+    assert (t["wins"], t["losses"]) == (10, 20)
+    seed_mean = [statistics.fmean(v) for v in zip(*(sl(new, "MixedFleetTightPeak", ts)
+                                                     for ts in "012"))]
+    assert f"{mean_ci(seed_mean)[0]:.1f} ± {mean_ci(seed_mean)[1]:.1f}" == "33.9 ± 7.1"

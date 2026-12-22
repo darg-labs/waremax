@@ -1,0 +1,91 @@
+{
+  "manifest_version": 1,
+  "name": "MixedFleetTight_seed0",
+  "script": "train_ppo_v1.py",
+  "algorithm": "sb3_contrib.MaskablePPO",
+  "policy": "candidate_policy.CandidateScoringPolicy",
+  "policy_kwargs": {
+    "hidden": 128
+  },
+  "ppo_kwargs": {
+    "n_steps": 512,
+    "batch_size": 128
+  },
+  "scenario": "MixedFleetTight",
+  "env_id": "Waremax/MixedFleetTight-v1",
+  "reward_mode": "routed",
+  "train_seed": 0,
+  "timesteps": 50000,
+  "train_wall_s": 453.9,
+  "eval": {
+    "seeds": [
+      1000,
+      1029
+    ],
+    "deterministic": true,
+    "service_level_pct_mean": 40.114168,
+    "rows_file": "ppo_v1_retrain.csv"
+  },
+  "model_file": "MixedFleetTight_seed0.zip",
+  "model_bytes": 502868,
+  "model_sha256": "70ff16f9826a1e7b4afdb0260bbaecabbf64d2e26f420f4466459b1d54986faf",
+  "params_sha256": "fea297a9d41dcdffa923361c7b9e87a9cc8e99a4043d37e45f5649ea7157e34f",
+  "saved_utc": "2026-12-21T23:50:28Z",
+  "environment": {
+    "git_commit": "f807a9e0bf46ca3195f328000bcf73549207778a",
+    "python": "3.13.15",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "cpu_model": "12th Gen Intel(R) Core(TM) i9-12950HX",
+    "logical_cpus": 24,
+    "ram_gb": 62.5,
+    "load_average": [
+      35.3,
+      34.6,
+      32.4
+    ],
+    "torch_threads": 1,
+    "versions": {
+      "waremax_gym": "0.1.0",
+      "numpy": "2.5.5",
+      "gymnasium": "1.4.0",
+      "torch": "2.16.0+cpu",
+      "stable_baselines3": "2.9.2",
+      "sb3_contrib": "2.9.2"
+    },
+    "pip_freeze": [
+      "-e git+ssh://git@github.com/darg-labs/waremax.git@f807a9e0bf46ca3195f328000bcf73549207778a#egg=waremax_gym&subdirectory=crates/waremax-gym",
+      "cloudpickle==3.1.3",
+      "contourpy==1.4.0",
+      "cycler==0.12.1",
+      "Farama-Notifications==0.0.6",
+      "filelock==4.6.1",
+      "fonttools==4.69.1",
+      "fsspec==2026.9.0",
+      "gymnasium==1.4.0",
+      "iniconfig==2.3.1",
+      "Jinja2==3.1.6",
+      "kiwisolver==1.5.1",
+      "MarkupSafe==3.0.4",
+      "matplotlib==3.11.2",
+      "maturin==1.16.0",
+      "mpmath==1.3.0",
+      "networkx==3.7",
+      "numpy==2.5.5",
+      "packaging==26.4",
+      "pillow==13.0.0",
+      "pip==26.3.1",
+      "pluggy==1.7.0",
+      "Pygments==2.21.0",
+      "pyparsing==3.3.4",
+      "pytest==9.2.0",
+      "python-dateutil==4.0.0",
+      "sb3_contrib==2.9.2",
+      "setuptools==84.2.1",
+      "stable_baselines3==2.9.2",
+      "sympy==1.14.0",
+      "torch==2.16.0+cpu",
+      "typing_extensions==4.16.0",
+      "tzdata==2026.6"
+    ]
+  }
+}

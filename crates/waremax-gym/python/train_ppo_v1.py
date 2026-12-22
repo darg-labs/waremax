@@ -23,7 +23,9 @@ the SHA256 of the model file and of its parameters, the evaluation summary,
 ``pip freeze``, Python, CPU and git commit (see ``model_store.py``). Model
 files stay out of git; the manifests are committed. ``--eval-only`` re-runs the
 benchmark-seed evaluation of saved models without training and compares each
-row with ``--out`` (default ``results/ppo_v1.csv``)::
+row with ``--out`` (default ``results/ppo_v1.csv``). It uses the torch thread
+count recorded in the manifest (1): with more threads a few episodes take a
+different action at a near-tie and their rows change::
 
     PYTHONPATH=crates/waremax-gym/python python crates/waremax-gym/python/train_ppo_v1.py \\
         --eval-only crates/waremax-gym/python/results/ppo_v1_models/*.json --model-dir DIR
@@ -138,6 +140,8 @@ def eval_only(manifests: list[Path], model_dir: Path, compare: Path | None,
     """Re-evaluate saved models; return the rows and the number of rows that differ
     from ``compare`` (every column except ``train_wall_s``, which comes from the
     manifest)."""
+    import torch
+
     from model_store import load_model
 
     committed = {}
@@ -147,6 +151,10 @@ def eval_only(manifests: list[Path], model_dir: Path, compare: Path | None,
     rows, mismatches = [], 0
     for mp in manifests:
         model, man = load_model(mp, model_dir)
+        # The evaluation depends on torch's intra-op thread count (a different
+        # summation order can flip a near-tie between candidates), so evaluate
+        # with the thread count the model was evaluated with at training time.
+        torch.set_num_threads(man["environment"].get("torch_threads") or 1)
         print(f"[loaded] {man['model_file']} sha256 {man['model_sha256'][:12]}… "
               f"params {man['params_sha256'][:12]}… (trained at {man['environment']['git_commit'][:7]})",
               flush=True)

@@ -495,7 +495,16 @@ Please open an issue before substantial changes so we can agree on direction.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). © the Darg Labs contributors.
+MIT. See [LICENSE](LICENSE). Copyright (c) 2025-2026 the Darg Labs contributors.
+
+The benchmark results and receipts under
+[`crates/waremax-gym/python/results/`](crates/waremax-gym/python/results), the PPO
+model manifests there, and the PPO model files attached to the
+[v0.2.0 release](https://github.com/darg-labs/waremax/releases/tag/v0.2.0) are released
+under the same MIT licence as the code. Models that WareMax only calls, such as the
+local LLMs in the LLM-agent baselines, keep their own licences and are not
+redistributed here. Contributions are accepted under the same licence; see
+[CONTRIBUTING.md](CONTRIBUTING.md#license).
 
 <sub>Keywords: warehouse robotics, robotic mobile fulfillment system, RMFS, AMR, autonomous mobile robot, discrete-event simulation, DES, reinforcement learning benchmark, Gymnasium environment, MaskablePPO, LLM agents, tool use, OpenEnv, dispatching, task allocation, Kiva, fleet sizing, throughput, p95 lateness, Rust, PyO3.</sub>
 

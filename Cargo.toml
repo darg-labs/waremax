@@ -76,9 +76,12 @@ waremax-statemachine = { version = "0.2.0", path = "crates/waremax-statemachine"
 
 [package]
 name = "waremax"
+description = "Command-line interface and API server for the WareMax warehouse robotics simulator"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "waremax"

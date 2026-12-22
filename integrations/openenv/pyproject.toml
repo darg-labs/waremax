@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]  # 77: PEP 639 license and license-files
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,7 @@ name = "waremax-openenv"
 version = "0.2.0"
 description = "OpenEnv server exposing the WareMax warehouse simulator as an MCP tool environment for LLM agents (experimental)"
 license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = [
     # Install the simulator first: pip install ./crates/waremax-gym

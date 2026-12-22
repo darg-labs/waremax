@@ -27,7 +27,7 @@ Waremax models the behavior of autonomous mobile robots (AMRs) in a warehouse en
 You need Rust installed (1.75+). Clone the repository and build:
 
 ```bash
-git clone https://github.com/skelfresearch/waremax.git
+git clone https://github.com/darg-labs/waremax.git
 cd waremax
 cargo build --release --bin waremax-api-server
 ```

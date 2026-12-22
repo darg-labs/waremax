@@ -165,6 +165,14 @@ For comparison, an `auction` episode takes 4–11 s on average
 ([`baselines_v1.csv`](../crates/waremax-gym/python/results/baselines_v1.csv),
 `wall_s`). Rollout is an offline reference, not a practical dispatcher.
 
+**Re-run on recorded hardware (2026-12-22).** Both v1 commands were re-run
+in full from a fresh clone on an Intel Core i9-12950HX (load average
+12–47). All 960 rows, rollouts included, are identical to the committed CSVs
+except `wall_s`. The rollout episodes took 4.9 hours of single-process wall
+time in this run against 12.5 hours in the committed run: 23–296 ms per
+rolled-out decision instead of 63–813 ms. Receipt:
+[`reproduction_2026-12-22.md`](../crates/waremax-gym/python/results/reproduction_2026-12-22.md).
+
 ### PPO on v1
 
 MaskablePPO with the candidate-scoring policy, the v1 observation and the

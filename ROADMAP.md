@@ -10,7 +10,6 @@ Fix what is broken, back every number with a receipt, and make the benchmark eas
 
 - Fix the LLM-agent interface on the v1 scenarios: OpenEnv `reset` rejects v1 names, and the MixedFleetUrgent briefing states the wrong due time ([#21](https://github.com/darg-labs/waremax/issues/21)).
 - Commit receipts for the three claims that have none (C11, L7, R21), or withdraw them ([#44](https://github.com/darg-labs/waremax/issues/44)).
-- Re-run the v1 rollout baselines on recorded hardware and commit the reproduction receipt ([#43](https://github.com/darg-labs/waremax/issues/43)).
 - Fill in the missing PPO rows for MixedFleetUrgent-v1 and the hard scenario MixedFleetTight30s-v1 ([#41](https://github.com/darg-labs/waremax/issues/41)).
 - Check determinism across platforms with macOS and Windows CI and a golden trajectory test ([#23](https://github.com/darg-labs/waremax/issues/23)).
 - Make `waremax benchmark --suite` load the suite file it is given instead of silently using the defaults ([#38](https://github.com/darg-labs/waremax/issues/38)).

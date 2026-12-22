@@ -300,3 +300,34 @@ def test_v1_ppo_retrain_against_committed():
     seed_mean = [statistics.fmean(v) for v in zip(*(sl(new, "MixedFleetTightPeak", ts)
                                                      for ts in "012"))]
     assert f"{mean_ci(seed_mean)[0]:.1f} ± {mean_ci(seed_mean)[1]:.1f}" == "33.9 ± 7.1"
+
+
+def test_v1_rerun_matches_committed():
+    """A19 and X2: the 2026-12-22 re-run of both v1 commands, rollouts included."""
+    rollout_wall = {}
+    ms_per_decision = {}
+    longest = {}
+    for name in ("baselines_v1.csv", "baselines_v1_hard.csv"):
+        old, new = rows(name), rows(f"reproduction_2026-12-22/{name}")
+        assert len(old) == len(new) > 0
+
+        def strip(r):
+            return {k: v for k, v in r.items() if k != "wall_s"}
+
+        assert [strip(r) for r in old] == [strip(r) for r in new]
+        for tag, table in (("committed", old), ("rerun", new)):
+            ro = [r for r in table if r["policy"].startswith("rollout")]
+            rollout_wall[tag] = rollout_wall.get(tag, 0.0) + sum(float(r["wall_s"]) for r in ro)
+            longest[tag] = max(longest.get(tag, 0.0), *(float(r["wall_s"]) for r in ro))
+            for key in {(r["scenario"], r["policy"]) for r in ro}:
+                sel = [r for r in ro if (r["scenario"], r["policy"]) == key]
+                ms = 1000 * sum(float(r["wall_s"]) for r in sel) / sum(
+                    int(r["rollout_decisions"]) for r in sel)
+                ms_per_decision.setdefault(tag, []).append(round(ms))
+    assert len(rows("reproduction_2026-12-22/baselines_v1.csv")) + len(
+        rows("reproduction_2026-12-22/baselines_v1_hard.csv")) == 960
+    assert round(rollout_wall["committed"]) == 45014 and round(rollout_wall["committed"] / 3600, 1) == 12.5
+    assert round(rollout_wall["rerun"]) == 17535 and round(rollout_wall["rerun"] / 3600, 1) == 4.9
+    assert (min(ms_per_decision["committed"]), max(ms_per_decision["committed"])) == (63, 813)
+    assert (min(ms_per_decision["rerun"]), max(ms_per_decision["rerun"])) == (23, 296)
+    assert round(longest["rerun"]) == 1632 and round(longest["committed"]) == 4172

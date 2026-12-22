@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A second reproduction receipt (`results/reproduction_2026-12-22.md`): both
+  v1 benchmark commands re-run in full from a fresh clone on a recorded
+  machine (i9-12950HX), rollouts included. All 960 rows are identical to the
+  committed CSVs except wall time; the rollout episodes took 4.9 hours of
+  single-process time (12.5 in the committed run).
 - PPO models can be saved and re-evaluated: `train_ppo_v1.py --save-dir`
   writes each model with a JSON manifest (SHA256 of the file and of the
   weights, `pip freeze`, Python, CPU, RAM and git commit; `model_store.py`),

@@ -20,6 +20,7 @@ Fix what is broken, back every number with a receipt, and make the benchmark eas
 - Make the CLI safer and checked: `waremax ui` on loopback by default ([#59](https://github.com/darg-labs/waremax/issues/59)), `waremax sweep` rejecting bad values ([#60](https://github.com/darg-labs/waremax/issues/60)), and integration tests for the main subcommands ([#61](https://github.com/darg-labs/waremax/issues/61)).
 - Let people watch and reuse the environment: a text render mode ([#62](https://github.com/darg-labs/waremax/issues/62)) and a runnable snapshot and rollout example ([#63](https://github.com/darg-labs/waremax/issues/63)).
 - Reproduce the v1 heuristic baselines on another platform and commit the receipt ([#64](https://github.com/darg-labs/waremax/issues/64)).
+- Clear the nine RustSec advisories in `Cargo.lock` (one a `lopdf` vulnerability) and check advisories in CI ([#76](https://github.com/darg-labs/waremax/issues/76)).
 
 ## Next
 

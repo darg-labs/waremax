@@ -1,4 +1,4 @@
-Generated 2026-12-22 by `benchmark.py` at commit `babf554` (waremax-gym 0.1.0, Python 3.13.15, Linux x86_64).
+Generated 2026-12-22 by `benchmark.py` at commit `d45b7ef` (waremax-gym 0.1.0, Python 3.13.15, Linux x86_64).
 
 Service level and other KPIs: mean ± 95% CI (Student t) over n = 30 seeds (1000–1029). Paired tests: per-seed difference in service level (percentage points) against masked-random on the same seeds; two-sided paired t-test. W/T/L = seeds where the policy is above / equal to / below masked-random.
 

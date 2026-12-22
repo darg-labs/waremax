@@ -17,7 +17,7 @@ each benchmark seed 1000–1029. Nothing was selected or tuned.
   `crates/waremax-gym/requirements/train.txt`); Rust 1.100.1; extension built
   with `maturin develop --release`. Full `pip freeze` in each manifest.
 - One torch thread per run (as the script sets), three runs in parallel.
-- Code at commit `f807a9e` (recorded in each manifest).
+- Code at commit `375f7f6` (recorded in each manifest).
 
 ## Commands
 

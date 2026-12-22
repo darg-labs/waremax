@@ -25,7 +25,7 @@ the committed `baselines_v1.csv` and `baselines_v1_hard.csv`. That covers
   maturin 1.16.0, pytest 9.2.0.
 - Rust 1.100.1 (`rust-toolchain.toml`); extension built with
   `maturin develop --release`.
-- Code at commit `babf554` (recorded by `benchmark.py` in the generated
+- Code at commit `d45b7ef` (recorded by `benchmark.py` in the generated
   summaries). The checkout had no local changes.
 - `RAYON_NUM_THREADS=4 OMP_NUM_THREADS=4`, `--jobs 4` (4 worker processes).
 

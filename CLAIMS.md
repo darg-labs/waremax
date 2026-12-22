@@ -77,11 +77,11 @@ with `PYTHONPATH=crates/waremax-gym/python`)
 | G-sw | rows `f89c1be`; report regenerated at `923a17e` |
 | G-swh | candidates and rule fixed at `397a11e`, skip added at `fd282fe`, rows and report `e3415e4` |
 | G-ppo1 | `0de6775` |
-| G-ppo1r | trained at `f807a9e` (recorded in each manifest); results and the thread-count fix to `--eval-only` in the commit that added the receipt |
+| G-ppo1r | trained at `375f7f6` (recorded in each manifest); results and the thread-count fix to `--eval-only` in the commit that added the receipt |
 | G-ppo0 | `e9aae1e`, `7133411`, `2bb9600` (2026-05-26/27) |
 | G-llm | harness `aa3b127`, results `605228d` |
 | G-X | re-run at `f2877f5`, committed in `3ec4746` |
-| G-X2 | re-run at `babf554`, committed with the receipt |
+| G-X2 | re-run at `d45b7ef`, committed with the receipt |
 | G-res | see the Research-v0 section below |
 
 **Hardware.** Where a run did not record it, the row says so.

@@ -8,6 +8,6 @@ gymnasium>=1.0
 pytest
 # LLM-agent integrations job
 transformers
-openenv>=1.0
+openenv>=1.1.0
 fastmcp>=2
 uvicorn>=0.24

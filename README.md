@@ -3,6 +3,9 @@
 **Train and compare robot-dispatching policies in a simulated warehouse that replays bit-for-bit from a seed, with baselines that show how much room is left above the best hand-written rule.**
 
 [![CI](https://github.com/darg-labs/waremax/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/darg-labs/waremax/actions/workflows/ci.yml)
+[![Docs](https://github.com/darg-labs/waremax/actions/workflows/docs.yml/badge.svg?branch=main)](https://darg-labs.github.io/waremax/)
+[![Release](https://img.shields.io/github/v/release/darg-labs/waremax?include_prereleases&sort=semver&style=flat-square)](https://github.com/darg-labs/waremax/releases)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/darg-labs/waremax/badge)](https://scorecard.dev/viewer/?uri=github.com/darg-labs/waremax)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg?style=flat-square)](Cargo.toml)
 [![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-3776ab.svg?style=flat-square)](.github/workflows/ci.yml)

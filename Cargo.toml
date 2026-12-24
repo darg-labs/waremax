@@ -19,7 +19,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/darg-labs/waremax"
@@ -58,21 +58,21 @@ crossbeam-channel = "0.5"
 pyo3 = { version = "0.29" }
 
 # Internal crates
-waremax-core = { version = "0.2.0", path = "crates/waremax-core" }
-waremax-map = { version = "0.2.0", path = "crates/waremax-map" }
-waremax-storage = { version = "0.2.0", path = "crates/waremax-storage" }
-waremax-entities = { version = "0.2.0", path = "crates/waremax-entities" }
-waremax-policies = { version = "0.2.0", path = "crates/waremax-policies" }
-waremax-config = { version = "0.2.0", path = "crates/waremax-config" }
-waremax-metrics = { version = "0.2.0", path = "crates/waremax-metrics" }
-waremax-sim = { version = "0.2.0", path = "crates/waremax-sim" }
-waremax-testing = { version = "0.2.0", path = "crates/waremax-testing" }
-waremax-rl = { version = "0.2.0", path = "crates/waremax-rl" }
-waremax-gym = { version = "0.2.0", path = "crates/waremax-gym" }
-waremax-analysis = { version = "0.2.0", path = "crates/waremax-analysis" }
-waremax-api = { version = "0.2.0", path = "crates/waremax-api" }
-waremax-api-server = { version = "0.2.0", path = "crates/waremax-api-server" }
-waremax-statemachine = { version = "0.2.0", path = "crates/waremax-statemachine" }
+waremax-core = { version = "0.2.1", path = "crates/waremax-core" }
+waremax-map = { version = "0.2.1", path = "crates/waremax-map" }
+waremax-storage = { version = "0.2.1", path = "crates/waremax-storage" }
+waremax-entities = { version = "0.2.1", path = "crates/waremax-entities" }
+waremax-policies = { version = "0.2.1", path = "crates/waremax-policies" }
+waremax-config = { version = "0.2.1", path = "crates/waremax-config" }
+waremax-metrics = { version = "0.2.1", path = "crates/waremax-metrics" }
+waremax-sim = { version = "0.2.1", path = "crates/waremax-sim" }
+waremax-testing = { version = "0.2.1", path = "crates/waremax-testing" }
+waremax-rl = { version = "0.2.1", path = "crates/waremax-rl" }
+waremax-gym = { version = "0.2.1", path = "crates/waremax-gym" }
+waremax-analysis = { version = "0.2.1", path = "crates/waremax-analysis" }
+waremax-api = { version = "0.2.1", path = "crates/waremax-api" }
+waremax-api-server = { version = "0.2.1", path = "crates/waremax-api-server" }
+waremax-statemachine = { version = "0.2.1", path = "crates/waremax-statemachine" }
 
 [package]
 name = "waremax"

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+A packaging and licensing release. The simulator, environments and results
+are unchanged.
+
+### Fixed
+
+- The root `waremax` package declares its licence (MIT, inherited from the
+  workspace), repository and description; it had none.
+- Every crate, the `waremax-gym` sdist and wheel and the `waremax-openenv`
+  sdist and wheel now carry the licence text (none did). `waremax-openenv`
+  declares `license-files` and requires setuptools 77 or later, the first
+  release that reads a PEP 639 licence string.
+- Both frontends declare `"license": "MIT"`; `apps/frontend` is marked private
+  (it is a site, not an npm package).
+- The getting-started article clones from `darg-labs/waremax`.
+
+### Changed
+
+- README: results, PPO manifests and the PPO model files on the v0.2.0 release
+  are MIT, like the code. CI checks dependency licences with `cargo deny`.
+- Frontend dependencies: TypeScript 7.1.2 and Pinia 4.1.1 in both frontends
+  (#33, #34, #35, #36), and the `apps/frontend` container builds on
+  `node:26-alpine` (#15). The OpenEnv CI pin is `openenv` 1.1.0 (#37).
+
 ## [0.2.0] - 2026-12-22
 
 The first release tagged in git. The workspace and Python package versions
@@ -217,6 +242,7 @@ sim, testing, analysis). There is no corresponding git tag.
 - Metrics export in multiple formats
 - Web-based UI for visualization
 
-[Unreleased]: https://github.com/darg-labs/waremax/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/darg-labs/waremax/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/darg-labs/waremax/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/darg-labs/waremax/releases/tag/v0.2.0
 [0.1.0]: https://crates.io/crates/waremax-core/0.1.0

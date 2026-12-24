@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "waremax-openenv"
-version = "0.2.0"
+version = "0.2.1"
 description = "OpenEnv server exposing the WareMax warehouse simulator as an MCP tool environment for LLM agents (experimental)"
 license = "MIT"
 license-files = ["LICENSE"]

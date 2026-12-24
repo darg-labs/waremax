@@ -18,6 +18,8 @@
 [Discussions](https://github.com/orgs/darg-labs/discussions) ·
 [Documentation](https://darg-labs.github.io/waremax/)
 
+**Integrations:** Gymnasium · sb3-contrib MaskablePPO baselines · [OpenEnv, TRL and Inspect AI adapters](integrations) (experimental). **Contribute:** [fleets and operations](https://github.com/orgs/darg-labs/discussions/14) or [robot learning](https://github.com/orgs/darg-labs/discussions/10) track · [good first issues](https://github.com/darg-labs/waremax/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [all tracks](https://github.com/orgs/darg-labs/discussions/9)
+
 **At a glance**
 
 - **What it is:** a deterministic discrete-event simulator of a robotic mobile fulfillment system (RMFS), released as Gymnasium environments `Waremax/<Scenario>-v1` for one decision: *which robot serves which pick task*.

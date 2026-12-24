@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never read, so CORS behaviour is unchanged). The API reference says to run
   your own `waremax-api-server`. Documentation stays at
   https://darg-labs.github.io/waremax/.
+- `CITATION.cff` now carries the release version, its release date and the documentation site URL.
 
 ## [0.2.1] - 2026-12-24
 

@@ -1,0 +1,11 @@
+# What the CI workflow's Inspect AI step installs with pip, besides the packages
+# built from this repository (waremax-gym, waremax-inspect). A separate venv and
+# lock from ci.txt, because inspect_ai caps fsspec below the version ci.txt pins.
+# Compile with:
+#   uv pip compile --universal --python-version 3.11 \
+#       crates/waremax-gym/requirements/inspect.in -o crates/waremax-gym/requirements/inspect.txt
+maturin>=1.7,<2.0
+numpy
+gymnasium>=1.0
+pytest
+inspect_ai==0.3.298

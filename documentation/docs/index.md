@@ -74,6 +74,14 @@ waremax run --scenario my_scenario.yaml --output json
 
 For detailed installation instructions, see the [Installation Guide](getting-started/installation.md).
 
+!!! tip "Try the Gymnasium environments in Colab"
+    [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/darg-labs/waremax/blob/main/examples/notebooks/quickstart.ipynb)
+
+    The [quickstart notebook](https://github.com/darg-labs/waremax/blob/main/examples/notebooks/quickstart.ipynb)
+    installs `waremax-gym` from GitHub (it builds the Rust extension, which takes several minutes on a
+    free CPU runtime) and runs seeded episodes on `Waremax/MixedFleetTight-v1` with masked-random and
+    the `auction` heuristic.
+
 ---
 
 ## Documentation Overview

@@ -5,6 +5,7 @@
 [![CI](https://github.com/darg-labs/waremax/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/darg-labs/waremax/actions/workflows/ci.yml)
 [![Docs](https://github.com/darg-labs/waremax/actions/workflows/docs.yml/badge.svg?branch=main)](https://darg-labs.github.io/waremax/)
 [![Release](https://img.shields.io/github/v/release/darg-labs/waremax?include_prereleases&sort=semver&style=flat-square)](https://github.com/darg-labs/waremax/releases)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/darg-labs/waremax/blob/main/examples/notebooks/quickstart.ipynb)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/darg-labs/waremax/badge)](https://scorecard.dev/viewer/?uri=github.com/darg-labs/waremax)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg?style=flat-square)](Cargo.toml)
@@ -30,6 +31,8 @@
 > **Headline result.** On `Waremax/MixedFleetTight-v1`, a one-step rollout over the simulator's own snapshots, averaging over sampled futures rather than reading the true one, reaches **84.8 ± 2.4%** service level, against 75.5 ± 3.7% for the best heuristic (`auction`) and 42.2 ± 3.7% for masked-random: +9.3 ± 2.7 points over `auction`, paired over the 30 benchmark seeds. A short PPO run reaches 59.5 ± 3.9%. The rollout is a reference, not the optimum. Receipt: [`baselines_v1.md`](crates/waremax-gym/python/results/baselines_v1.md) (raw rows in [`baselines_v1.csv`](crates/waremax-gym/python/results/baselines_v1.csv)); every number in this README is in the [claim ledger](CLAIMS.md).
 
 ## Quickstart
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/darg-labs/waremax/blob/main/examples/notebooks/quickstart.ipynb) No local setup: the [Colab quickstart notebook](examples/notebooks/quickstart.ipynb) installs the package from GitHub (it builds the Rust extension, which takes several minutes on a free CPU runtime) and runs seeded episodes on `Waremax/MixedFleetTight-v1` with masked-random and the `auction` heuristic.
 
 Building the Python package compiles the Rust extension, so you need a [Rust toolchain](https://rustup.rs) (1.89 or newer; with rustup, the version CI uses, 1.100.1, is picked up from [`rust-toolchain.toml`](rust-toolchain.toml)) and Python 3.10–3.13. To install the exact Python versions CI tests with, add `-c crates/waremax-gym/requirements/ci.txt` to `pip install`. Then, in a fresh virtual environment (`python -m venv .venv && . .venv/bin/activate`):
 

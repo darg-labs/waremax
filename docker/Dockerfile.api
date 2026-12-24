@@ -10,6 +10,8 @@ RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/
 COPY --from=builder /app/target/release/waremax-api-server /usr/local/bin/waremax-api-server
 ENV WAREMAX_API_PORT=8080
 ENV WAREMAX_API_HOST=0.0.0.0
-ENV WAREMAX_CORS_ORIGIN=https://waremax.skelfresearch.com
+# CORS: with WAREMAX_CORS_ORIGINS unset the server allows any origin. To
+# restrict it, set a comma-separated list at run time, for example
+#   -e WAREMAX_CORS_ORIGINS=https://waremax.example.com
 EXPOSE 8080
 ENTRYPOINT ["waremax-api-server"]

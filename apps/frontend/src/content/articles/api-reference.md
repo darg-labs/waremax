@@ -12,8 +12,10 @@ The Waremax API is served by `waremax-api-server`. All endpoints are prefixed wi
 
 ## Base URL
 
+There is no hosted public API; run `waremax-api-server` yourself (see `docker/Dockerfile.api`) and use its URL, for example:
+
 ```
-https://waremax-api.skelfresearch.com
+https://waremax-api.example.com
 ```
 
 For local development:
@@ -121,7 +123,7 @@ DELETE /api/session/{session_id}
 Connect to receive real-time updates:
 
 ```
-wss://waremax-api.skelfresearch.com/ws/{session_id}
+wss://<your-api-host>/ws/{session_id}
 ```
 
 ### Message Types

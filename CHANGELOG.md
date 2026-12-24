@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The web front end and API server Dockerfiles no longer hard-code the old
+  hosted addresses: the front end takes the API URL as a build argument
+  (`--build-arg PUBLIC_API_URL=...`, default `http://localhost:8080`), the
+  Astro `site` comes from an optional `SITE_URL`, and `docker/Dockerfile.api`
+  documents `WAREMAX_CORS_ORIGINS` (it set a misspelled variable the server
+  never read, so CORS behaviour is unchanged). The API reference says to run
+  your own `waremax-api-server`. Documentation stays at
+  https://darg-labs.github.io/waremax/.
+
 ## [0.2.1] - 2026-12-24
 
 A packaging and licensing release. The simulator, environments and results

@@ -259,7 +259,7 @@ openai==3.72.0
     # via openenv
 openapi-pydantic==0.6.0
     # via fastmcp-slim
-openenv==1.0.0
+openenv==1.1.0
     # via -r crates/waremax-gym/requirements/ci.in
 opentelemetry-api==1.46.1
     # via

@@ -7,10 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
 ### Added
 
-- Inspect AI: a `waremax` task with the operator tools and a scorer re-checked by replay (`integrations/inspect/`) (#31).
-- README: a "More from Darg Labs" section linking related projects, their docs and the org discussions.
+- Inspect AI: a `waremax` task with the operator tools and a scorer re-checked by replay (`integrations/inspect/`) (#31). CI runs it with Inspect's offline `mockllm` model in its own venv, locked by `crates/waremax-gym/requirements/inspect.txt` (inspect_ai caps fsspec below the shared CI lock).
+- README: a "More from Darg Labs" section linking related projects, their docs and the org discussions, and links to the integrations and the contributor track near the top.
 - A Colab quickstart notebook (`examples/notebooks/quickstart.ipynb`): seeded `Waremax/MixedFleetTight-v1` episodes with masked-random and the `auction` heuristic, with a Colab badge in the README and on the docs site, and a `notebook` CI workflow that executes it (on changes, weekly and on demand).
 - RLlib and CleanRL-style PPO examples (`examples/python/rllib_ppo.py`, `examples/python/cleanrl_ppo.py`, `docs/rl-libraries.md`): `ray.tune.register_env` with RLlib's action-masking module, and a single-file masked PPO; pinned CPU lock `requirements/rl.txt`; a CI job runs both for a few updates (plumbing only, no measured result).
 
@@ -261,7 +263,8 @@ sim, testing, analysis). There is no corresponding git tag.
 - Metrics export in multiple formats
 - Web-based UI for visualization
 
-[Unreleased]: https://github.com/darg-labs/waremax/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/darg-labs/waremax/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/darg-labs/waremax/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/darg-labs/waremax/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/darg-labs/waremax/releases/tag/v0.2.0
 [0.1.0]: https://crates.io/crates/waremax-core/0.1.0

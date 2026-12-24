@@ -11,7 +11,7 @@ authors:
   - name: "Darg Labs"
 repository-code: "https://github.com/darg-labs/waremax"
 url: "https://darg-labs.github.io/waremax/"
-version: "0.2.1"
+version: "0.3.0"
 date-released: "2026-12-24"
 license: MIT
 keywords:

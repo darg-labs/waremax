@@ -513,6 +513,14 @@ redistributed here. Contributions are accepted under the same licence; see
 
 [Documentation](https://darg-labs.github.io/waremax/)
 
+## More from Darg Labs
+
+- [rus](https://github.com/darg-labs/rus) ([docs](https://darg-labs.github.io/rus/)): a Rust robotics runtime where an LLM plans, RL policies act and an answer-set shield checks every step.
+- [popgen](https://github.com/darg-labs/popgen) ([docs](https://darg-labs.github.io/popgen/)): an agent-based population simulator with Gymnasium and PettingZoo environments.
+- [haud](https://github.com/darg-labs/haud) ([docs](https://darg-labs.github.io/haud/)): a safety shield for robot policies: answer-set rules checked before every action.
+- [opsgym](https://github.com/skelf-labs/opsgym) ([docs](https://skelf-labs.github.io/opsgym/)) (from our sister lab Skelf Labs): procedural operations-research tasks with exact, solver-checked verifiers for RL and evaluation.
+- Questions, ideas and show-and-tell: [Darg Labs discussions](https://github.com/orgs/darg-labs/discussions)
+
 ---
 
 <sub>A Darg Labs project · Scotland, UK · <a href="https://github.com/darg-labs">github.com/darg-labs</a></sub>

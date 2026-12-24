@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Inspect AI: a `waremax` task with the operator tools and a scorer re-checked by replay (`integrations/inspect/`) (#31).
+- README: a "More from Darg Labs" section linking related projects, their docs and the org discussions.
 
 ### Changed
 

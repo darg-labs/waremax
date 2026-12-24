@@ -15,13 +15,14 @@ or hands a stretch of simulated time to a built-in dispatcher. The reward is
 computed from the deterministic simulator's end-of-shift KPIs. No LLM judge is
 involved.
 
-There are three ways in, all backed by the same object,
+There are four ways in, all backed by the same object,
 [`waremax_gym.WarehouseOperator`](../crates/waremax-gym/python/waremax_gym/operator.py):
 
 | Interface | Where | Tested how |
 |---|---|---|
 | Plain Python | `waremax_gym.WarehouseOperator` | scripted episodes plus exact replay ([`tests/test_operator.py`](../crates/waremax-gym/python/tests/test_operator.py)) |
 | **OpenEnv** server (HTTP/WebSocket plus MCP tools) | [`integrations/openenv/`](../integrations/openenv) | a real uvicorn server and OpenEnv's WebSocket client, driven by a scripted agent; reward checked against replay ([`test_openenv_server.py`](../integrations/openenv/tests/test_openenv_server.py)); `openenv validate --url` runtime checks pass |
+| **Inspect AI** task | [`integrations/inspect/`](../integrations/inspect) | `inspect_ai.eval` with Inspect's offline `mockllm/model` and scripted tool calls; the score is checked against `replay()` inside the scorer ([`test_inspect_task.py`](../integrations/inspect/tests/test_inspect_task.py)) |
 | **TRL** `environment_factory` | [`integrations/trl/`](../integrations/trl) | contract test that mirrors TRL 1.20's probing of an environment class, and renders each tool schema with `transformers.utils.get_json_schema`; the GRPO script itself is **not** run in CI |
 
 All of these run in CI (the `llm-integrations` job) without calling any model.
@@ -164,6 +165,29 @@ with WarehouseOpsClient(base_url="http://127.0.0.1:8000").sync() as env:
 [`grpo_example.py`](../integrations/trl/grpo_example.py) is a training script
 that has **not** been run; it needs a GPU-backed TRL install and a tool-calling
 model. TRL itself marks `environment_factory` as experimental.
+
+## Inspect AI
+
+[`integrations/inspect/waremax_inspect.py`](../integrations/inspect/waremax_inspect.py)
+is an [Inspect AI](https://inspect.aisi.org.uk/) task, so any model Inspect
+supports can be evaluated with `inspect eval` and its logs viewed with
+`inspect view`:
+
+```bash
+pip install ./crates/waremax-gym ./integrations/inspect   # Python 3.11+
+inspect eval integrations/inspect/waremax_inspect.py --model <provider/model> -T seeds=1000-1029
+```
+
+- One sample per seed, with the briefing as input; a fresh `WarehouseOperator`
+  per sample; Inspect's `react` loop over the six tools, with no submit tool. The
+  episode ends when the model stops calling tools or the tool-call budget
+  (`max_tool_calls`, default 200) runs out. Remaining decisions are made by the
+  default policy.
+- The scorer `service_level` recomputes the reward with `replay()` from the
+  action log and refuses to score if it disagrees with the live run. The KPIs,
+  `service_level_vs_reference` and the decision counts are in the score metadata.
+- `inspect_ai` is a dependency of `integrations/inspect/` only, not of
+  `waremax-gym`. Details: [`integrations/inspect/README.md`](../integrations/inspect/README.md).
 
 ## A first LLM baseline: a small local model (a floor)
 

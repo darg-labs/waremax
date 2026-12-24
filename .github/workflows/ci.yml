@@ -94,7 +94,7 @@ jobs:
             --episodes 2 --n-sealed 4 --jobs 2 --out-dir /tmp/research-v0
 
   llm-integrations:
-    name: LLM-agent integrations (OpenEnv, TRL contract)
+    name: LLM-agent integrations (OpenEnv, TRL contract, Inspect AI)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -113,6 +113,7 @@ jobs:
           pip install -c crates/waremax-gym/requirements/ci.txt maturin pytest transformers
           maturin develop -m crates/waremax-gym/Cargo.toml --release
           pip install -c crates/waremax-gym/requirements/ci.txt -e integrations/openenv
+          pip install -c crates/waremax-gym/requirements/ci.txt inspect_ai==0.3.298 -e integrations/inspect
       - name: OpenEnv server end-to-end (scripted agent over WebSocket)
         run: |
           . .venv/bin/activate
@@ -121,6 +122,10 @@ jobs:
         run: |
           . .venv/bin/activate
           PYTHONPATH=integrations/trl python -m pytest -q integrations/trl/tests
+      - name: Inspect AI task (offline mockllm model, scripted tool calls)
+        run: |
+          . .venv/bin/activate
+          python -m pytest -q integrations/inspect/tests
       - name: LLM-baseline harness (scripted fake endpoint, no model)
         run: |
           . .venv/bin/activate

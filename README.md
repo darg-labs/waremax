@@ -100,7 +100,7 @@ The episode ends with `terminated=True` when the simulated shift is over; `trunc
 - **Heuristic baselines** (nearest-robot, least-busy, round-robin, auction, workload-balanced) that the environment can delegate to. A run that delegates every decision reproduces the pure-Rust heuristic run exactly.
 - **Delay attribution**: each task's cycle time split into assignment wait, travel, station queue, congestion and service, usable as a reward signal.
 - **A research environment** (experimental): `Waremax/Research-v0`, where an agent runs experiments and submits a claim that the world checks on sealed seeds. See [below](#research-v0-claims-checked-on-sealed-seeds-experimental).
-- **An LLM-agent tool interface** (experimental): the same simulator behind text tools, an OpenEnv MCP server and a TRL `environment_factory` adapter, scored from deterministic KPIs. See [`docs/llm-agents.md`](docs/llm-agents.md).
+- **An LLM-agent tool interface** (experimental): the same simulator behind text tools, an OpenEnv MCP server, a TRL `environment_factory` adapter and an Inspect AI task, scored from deterministic KPIs. See [`docs/llm-agents.md`](docs/llm-agents.md).
 - **Simulation tooling** for operations questions: a CLI for runs, parameter sweeps, A/B tests (Welch's t) and reports.
 
 ## Results at a glance
@@ -206,7 +206,7 @@ python crates/waremax-gym/python/experiments.py --train-seeds 3 --eval-seeds 8 -
 
 ## LLM agents (experimental)
 
-`waremax_gym.WarehouseOperator` puts the simulator behind six text tools (`get_state`, `query_orders`, `assign_task`, `defer_task`, `advance_time`, `finish`). The reward is the end-of-shift service level computed by the simulator, and every episode can be replayed exactly from its action log. The operator is also served as an [OpenEnv](https://github.com/meta-pytorch/OpenEnv) MCP environment ([`integrations/openenv`](integrations/openenv)) and wrapped for TRL's `environment_factory` ([`integrations/trl`](integrations/trl)). CI drives these with scripted agents and calls no model. The first LLM baseline is a floor: [`integrations/llm_baseline`](integrations/llm_baseline) drives the tools from any OpenAI-compatible endpoint, and Qwen2.5-3B-Instruct (Q4_K_M, llama.cpp on CPU) making the first 10 decisions of MixedFleetUrgent-v1 and MixedFleetTight-v1 (10 seeds each) made 99.2% valid tool calls but picked the fastest robot in only 20.5% of multi-candidate assignments (random 6%, nearest-robot 100%); its end-of-shift service level is not distinguishable from a random prefix's. Details and limits: [`docs/llm-agents.md`](docs/llm-agents.md).
+`waremax_gym.WarehouseOperator` puts the simulator behind six text tools (`get_state`, `query_orders`, `assign_task`, `defer_task`, `advance_time`, `finish`). The reward is the end-of-shift service level computed by the simulator, and every episode can be replayed exactly from its action log. The operator is also served as an [OpenEnv](https://github.com/meta-pytorch/OpenEnv) MCP environment ([`integrations/openenv`](integrations/openenv)) wrapped for TRL's `environment_factory` ([`integrations/trl`](integrations/trl)), and run as an [Inspect AI](https://inspect.aisi.org.uk/) task whose scorer re-checks every episode by replay ([`integrations/inspect`](integrations/inspect)). CI drives these with scripted agents and calls no model. The first LLM baseline is a floor: [`integrations/llm_baseline`](integrations/llm_baseline) drives the tools from any OpenAI-compatible endpoint, and Qwen2.5-3B-Instruct (Q4_K_M, llama.cpp on CPU) making the first 10 decisions of MixedFleetUrgent-v1 and MixedFleetTight-v1 (10 seeds each) made 99.2% valid tool calls but picked the fastest robot in only 20.5% of multi-candidate assignments (random 6%, nearest-robot 100%); its end-of-shift service level is not distinguishable from a random prefix's. Details and limits: [`docs/llm-agents.md`](docs/llm-agents.md).
 
 ## Research-v0: claims checked on sealed seeds (experimental)
 
@@ -303,6 +303,7 @@ waremax/
     ├── waremax-rl              # RL control seam (Gym-style env, reward modes, heuristic delegation)
     └── waremax-gym             # PyO3 bindings + the waremax_gym Python package + training scripts
 integrations/
+    ├── inspect                 # Inspect AI task with a replay-checked scorer (experimental)
     ├── openenv                 # OpenEnv MCP server for LLM agents (experimental)
     └── trl                     # TRL environment_factory adapter (experimental)
 ```
@@ -320,7 +321,7 @@ Each crate has its own `README.md` with API entry points; see [Concepts](#concep
 |---|---|
 | [`src/`](src) | the `waremax` CLI binary (simulation runs, sweeps, comparisons, A/B tests, reports) |
 | [`crates/`](crates) | the Cargo workspace: simulator crates, the RL control seam (`waremax-rl`), the REST/WebSocket API, and `waremax-gym` (PyO3 bindings, the `waremax_gym` Python package, benchmark, sweep and training scripts, tests, and `python/results/` with every committed result) |
-| [`integrations/`](integrations) | LLM-agent adapters (experimental): OpenEnv MCP server, TRL `environment_factory`, and the LLM baseline harness |
+| [`integrations/`](integrations) | LLM-agent adapters (experimental): OpenEnv MCP server, TRL `environment_factory`, Inspect AI task, and the LLM baseline harness |
 | [`examples/`](examples) | `python/quickstart.py` (the README quickstart, run by CI) and a sample scenario YAML |
 | [`docs/`](docs) | **canonical** research and contract docs: environment contract, baselines, headroom, LLM agents, Research-v0, simulator design |
 | [`documentation/`](documentation) | the MkDocs user-guide site for the simulator and CLI, published at <https://darg-labs.github.io/waremax/> by the `docs` workflow; its example outputs are illustrative, and where it and `docs/` differ, `docs/` is authoritative |

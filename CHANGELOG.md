@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Inspect AI: a `waremax` task with the operator tools and a scorer re-checked by replay (`integrations/inspect/`) (#31).
+
 ### Changed
 
 - The web front end and API server Dockerfiles no longer hard-code the old

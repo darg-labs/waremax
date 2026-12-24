@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]  # 77: PEP 639 license and license-files
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "waremax-inspect"
+version = "0.2.1"
+description = "Inspect AI task for the WareMax warehouse simulator: the operator tools and a replay-checked service-level scorer (experimental)"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"  # inspect_ai needs 3.11+
+dependencies = [
+    # Install the simulator first: pip install ./crates/waremax-gym
+    "waremax-gym",
+    "inspect_ai>=0.3.298",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+py-modules = ["waremax_inspect"]

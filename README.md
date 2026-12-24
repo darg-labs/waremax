@@ -19,7 +19,7 @@
 [Discussions](https://github.com/orgs/darg-labs/discussions) ·
 [Documentation](https://darg-labs.github.io/waremax/)
 
-**Integrations:** Gymnasium · sb3-contrib MaskablePPO baselines · [OpenEnv, TRL and Inspect AI adapters](integrations) (experimental). **Contribute:** [fleets and operations](https://github.com/orgs/darg-labs/discussions/14) or [robot learning](https://github.com/orgs/darg-labs/discussions/10) track · [good first issues](https://github.com/darg-labs/waremax/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [all tracks](https://github.com/orgs/darg-labs/discussions/9)
+**Integrations:** Gymnasium · sb3-contrib MaskablePPO baselines · [RLlib and CleanRL-style PPO examples](docs/rl-libraries.md) · [OpenEnv, TRL and Inspect AI adapters](integrations) (experimental). **Contribute:** [fleets and operations](https://github.com/orgs/darg-labs/discussions/14) or [robot learning](https://github.com/orgs/darg-labs/discussions/10) track · [good first issues](https://github.com/darg-labs/waremax/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [all tracks](https://github.com/orgs/darg-labs/discussions/9)
 
 **At a glance**
 
@@ -208,6 +208,10 @@ python crates/waremax-gym/python/train_ppo.py \
 # the full resumable grid behind results/runs.csv and results/tables.md
 python crates/waremax-gym/python/experiments.py --train-seeds 3 --eval-seeds 8 --timesteps 40000
 ```
+
+RLlib (`ray.tune.register_env` + PPO with action masking) and a single-file
+CleanRL-style PPO run on the same environments; see
+[`docs/rl-libraries.md`](docs/rl-libraries.md) (plumbing only, smoke-tested in CI).
 
 ## LLM agents (experimental)
 

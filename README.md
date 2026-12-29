@@ -142,6 +142,21 @@ Service level (%), mean ± 95% CI over 30 seeds. Produced by [`benchmark.py`](cr
 
 </details>
 
+### Experiment archive
+
+The [public results directory](crates/waremax-gym/python/results/) contains the benchmark tables and reproduction notes. The public [Waremax experiment logs](https://huggingface.co/datasets/dipankarsarkar/waremax-experiment-logs) dataset also preserves seven training and evaluation logs. Join the 83 `completions` records to `logs` using `source_file` and `line_number`. The original on-time percentages and the v1 service-level metric use different definitions.
+
+Explore [Dipankar Sarkar’s Physical AI collection](https://huggingface.co/collections/dipankarsarkar/physical-ai-6b34387cf19900f10d687930) on Hugging Face or load this snapshot directly.
+
+```python
+from datasets import load_dataset
+
+rows = load_dataset(
+    "dipankarsarkar/waremax-experiment-logs", "completions", split="train",
+    revision="f96cfaf5695a88e4b57aeeb91831bffbca9ebf71",
+)
+```
+
 ## Using the benchmark
 
 ### Environments

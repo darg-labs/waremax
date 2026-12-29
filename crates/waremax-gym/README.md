@@ -99,4 +99,4 @@ The Python `--check-determinism` mode asserts that `(seed, action script)` produ
 
 ## Experiment data
 
-The private [Waremax experiment logs](https://huggingface.co/datasets/dipankarsarkar/waremax-experiment-logs) dataset contains seven experiment logs and the associated tables. See the [loading example](../../README.md#experiment-archive) for a pinned revision.
+The public [Waremax experiment logs](https://huggingface.co/datasets/dipankarsarkar/waremax-experiment-logs) dataset contains seven experiment logs and the associated tables. See the [loading example](../../README.md#experiment-archive) for a pinned revision. Browse the [Physical AI collection](https://huggingface.co/collections/dipankarsarkar/physical-ai-6b34387cf19900f10d687930).

@@ -96,3 +96,7 @@ The Python `--check-determinism` mode asserts that `(seed, action script)` produ
 
 - [`waremax-rl`](../waremax-rl/) — the underlying Rust control seam.
 - [WareMax README — Reinforcement Learning Quickstart](../../README.md#quickstart).
+
+## Experiment data
+
+The private [Waremax experiment logs](https://huggingface.co/datasets/dipankarsarkar/waremax-experiment-logs) dataset contains seven experiment logs and the associated tables. See the [loading example](../../README.md#experiment-archive) for a pinned revision.

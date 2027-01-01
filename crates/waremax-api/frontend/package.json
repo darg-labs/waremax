@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "vue": "^3.5.0",
+    "vue": "^3.5.48",
     "pinia": "^4.1.1"
   },
   "devDependencies": {
